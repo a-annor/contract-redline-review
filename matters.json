@@ -1,0 +1,713 @@
+[
+  {
+    "matter_id": "M-001",
+    "received_date": "2026-11-02",
+    "merchant": {
+      "legal_name": "Brightwater Outdoor Co. Ltd",
+      "group": "Brightwater Outdoor Co. Ltd",
+      "segment": "Enterprise retail",
+      "mcc": "5941",
+      "mcc_description": "Sporting goods stores",
+      "region": "UK",
+      "risk_tier": 1
+    },
+    "deal": {
+      "halden_entity": "Halden Payments UK Ltd",
+      "estimated_annual_volume_eur": 620000000,
+      "estimated_annual_fees_eur": 1550000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-11-20",
+      "account_executive": "Priya Nandakumar",
+      "order_form_status": "Not yet issued",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Ferrand & Hale LLP",
+      "name": "Imogen Ferrand"
+    },
+    "cover_note": "Please find our client’s comments on the Standard Terms. We have kept these to a minimum: an uplift to the liability cap consistent with the size of the relationship, T+2 settlement, a longer notice period for fee changes, consent for logo use, and a couple of drafting points. We would be grateful for a quick turnaround as our client hopes to sign before 20 November.",
+    "redlines": [
+      {
+        "redline_id": "M-001-R1",
+        "clause_ref": "15.2",
+        "clause_title": "Limitation of Liability",
+        "original_text": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (€100,000).",
+        "proposed_text": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one million euros (€1,000,000)."
+      },
+      {
+        "redline_id": "M-001-R2",
+        "clause_ref": "4.1",
+        "clause_title": "Settlement",
+        "original_text": "Halden shall pay Settlement Funds to the Merchant’s nominated account within three (3) Business Days of the date on which Halden receives funds from the relevant Scheme for the Transaction (“T+3”).",
+        "proposed_text": "Halden shall pay Settlement Funds to the Merchant’s nominated account within two (2) Business Days of the date on which Halden receives funds from the relevant Scheme for the Transaction (“T+2”)."
+      },
+      {
+        "redline_id": "M-001-R3",
+        "clause_ref": "5.2",
+        "clause_title": "Fees",
+        "original_text": "Halden may vary its Fees on thirty (30) days’ written notice.",
+        "proposed_text": "Halden may vary its Fees on sixty (60) days’ written notice."
+      },
+      {
+        "redline_id": "M-001-R4",
+        "clause_ref": "19.1",
+        "clause_title": "Publicity",
+        "original_text": "Halden may identify the Merchant as a customer, including by using the Merchant’s name and logo, in its marketing materials.",
+        "proposed_text": "With the Merchant’s prior written consent (email being sufficient), Halden may identify the Merchant as a customer, including by using the Merchant’s name and logo, in its marketing materials."
+      },
+      {
+        "redline_id": "M-001-R5",
+        "clause_ref": "14.1",
+        "clause_title": "Indemnities",
+        "original_text": "The Merchant shall indemnify Halden against all Losses arising from (a) the Merchant’s breach of this Agreement or the Scheme Rules; (b) Chargebacks and Fines; (c) the Merchant’s products or services; and (d) any security or data breach affecting systems under the Merchant’s control.",
+        "proposed_text": "The Merchant shall indemnify Halden against all Losses to the extent arising from (a) the Merchant’s breach of this Agreement or the Scheme Rules; (b) Chargebacks and Fines; (c) the Merchant’s products or services; and (d) any security or data breach affecting systems under the Merchant’s control."
+      },
+      {
+        "redline_id": "M-001-R6",
+        "clause_ref": "9.1",
+        "clause_title": "Merchant Obligations",
+        "original_text": "The Merchant shall provide accurate information about its business and shall notify Halden of any material change to its business model, products or delivery timelines at least thirty (30) days in advance.",
+        "proposed_text": "The Merchant will provide accurate information about its business and will notify Halden of any material change to its business model, products or delivery timelines at least thirty (30) days in advance."
+      },
+      {
+        "redline_id": "M-001-R7",
+        "clause_ref": "21.1",
+        "clause_title": "General",
+        "original_text": "Notices must be in writing and sent by email to the addresses set out in the Order Form.",
+        "proposed_text": "Notices must be in writing and sent by email to the addresses set out in the Order Form, with a copy of any notice to the Merchant sent to legal@brightwater.example."
+      }
+    ],
+    "documents": []
+  },
+  {
+    "matter_id": "M-002",
+    "received_date": "2026-10-30",
+    "merchant": {
+      "legal_name": "Velora Travel Group B.V.",
+      "group": "Velora Travel Group B.V.",
+      "segment": "Travel",
+      "mcc": "4722",
+      "mcc_description": "Travel agencies and tour operators",
+      "region": "EU",
+      "risk_tier": 2
+    },
+    "deal": {
+      "halden_entity": "Halden Payments Europe B.V.",
+      "estimated_annual_volume_eur": 340000000,
+      "estimated_annual_fees_eur": 910000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-11-27",
+      "account_executive": "Tom Ellery",
+      "order_form_status": "Not yet issued",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Van Leeuwen Brandt Advocaten",
+      "name": "Sander de Waal"
+    },
+    "cover_note": "Attached is our markup. Most of our changes are clarificatory, including a tidy-up of the ‘Losses’ definition to align with market practice so that scheme-related amounts are dealt with in one place, under clause 6. We have also proposed a liability cap more appropriate for a relationship of this size and consistent with what our client has with its current provider (extract attached), a 12-month initial term without an early termination fee, mutual confidentiality, and non-exclusive jurisdiction. We understand from Tom that the Losses point has been discussed internally.",
+    "redlines": [
+      {
+        "redline_id": "M-002-R1",
+        "clause_ref": "1.5",
+        "clause_title": "Definitions",
+        "original_text": "“Losses” means all losses, liabilities, damages, costs (including reasonable legal fees), Chargebacks, Fines and expenses.",
+        "proposed_text": "“Losses” means all losses, liabilities, damages, costs (including reasonable legal fees) and expenses, but excluding any amounts payable under or in connection with the Scheme Rules (including Chargebacks and Fines), which shall be dealt with exclusively under clause 6."
+      },
+      {
+        "redline_id": "M-002-R2",
+        "clause_ref": "15.2",
+        "clause_title": "Limitation of Liability",
+        "original_text": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (€100,000).",
+        "proposed_text": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000)."
+      },
+      {
+        "redline_id": "M-002-R3",
+        "clause_ref": "16.1",
+        "clause_title": "Term",
+        "original_text": "This Agreement starts on the Effective Date stated in the Order Form and continues for an initial term of twenty-four (24) months (the “Initial Term”), after which it renews automatically for successive periods of twelve (12) months.",
+        "proposed_text": "This Agreement starts on the Effective Date stated in the Order Form and continues for an initial term of twelve (12) months (the “Initial Term”), after which it renews automatically for successive periods of twelve (12) months."
+      },
+      {
+        "redline_id": "M-002-R4",
+        "clause_ref": "17.1",
+        "clause_title": "Termination and Suspension",
+        "original_text": "Either party may terminate this Agreement for convenience on ninety (90) days’ written notice expiring on or after the end of the Initial Term. If the Merchant terminates during the Initial Term, the Merchant shall pay the early termination fee set out in the Order Form.",
+        "proposed_text": "Either party may terminate this Agreement for convenience on ninety (90) days’ written notice expiring on or after the end of the Initial Term."
+      },
+      {
+        "redline_id": "M-002-R5",
+        "clause_ref": "20.1",
+        "clause_title": "Governing Law and Jurisdiction",
+        "original_text": "This Agreement is governed by the laws of the Netherlands, and the courts of Amsterdam have exclusive jurisdiction over any dispute arising from it.",
+        "proposed_text": "This Agreement is governed by the laws of the Netherlands, and the courts of Amsterdam have non-exclusive jurisdiction over any dispute arising from it."
+      },
+      {
+        "redline_id": "M-002-R6",
+        "clause_ref": "13.1",
+        "clause_title": "Confidentiality",
+        "original_text": "The Merchant shall keep confidential all non-public information disclosed to it by Halden in connection with this Agreement.",
+        "proposed_text": "Each party shall keep confidential all non-public information disclosed to it by the other party in connection with this Agreement."
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-002-01",
+        "filename": "documents/M-002_Velora_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-002-02",
+        "filename": "documents/M-002_Velora_current_provider_terms_extract.pdf",
+        "type": "pdf",
+        "description": "Extract from merchant’s agreement with its current payment provider"
+      },
+      {
+        "document_id": "D-002-03",
+        "filename": "documents/M-002_email_Ellery_to_Velora.png",
+        "type": "image",
+        "description": "Email from account executive to merchant"
+      }
+    ]
+  },
+  {
+    "matter_id": "M-003",
+    "received_date": "2026-11-03",
+    "merchant": {
+      "legal_name": "Quillstone Games Ltd",
+      "group": "Quillstone Holdings Ltd",
+      "segment": "Digital goods",
+      "mcc": "5816",
+      "mcc_description": "Digital goods – games",
+      "region": "UK",
+      "risk_tier": 2
+    },
+    "deal": {
+      "halden_entity": "Halden Payments UK Ltd",
+      "estimated_annual_volume_eur": 180000000,
+      "estimated_annual_fees_eur": 640000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-12-04",
+      "account_executive": "Marcus Ojo",
+      "order_form_status": "Not yet issued",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Corvin Ostrander LLP",
+      "name": "Hattie Corvin"
+    },
+    "cover_note": "Our client’s group already contracts with Halden through Quillstone Interactive Ltd, and we have aligned the reserve provisions with the existing group arrangements. We have also requested a light-touch remote audit right and mutual confidentiality. Copies of the existing agreement and its renewal confirmation are attached for reference.",
+    "redlines": [
+      {
+        "redline_id": "M-003-R1",
+        "clause_ref": "7.1",
+        "clause_title": "Reserve",
+        "original_text": "Halden may at any time following a Risk Event establish a Reserve in an amount Halden reasonably determines is necessary to cover the Merchant’s actual or anticipated obligations under this Agreement.",
+        "proposed_text": "Halden may at any time following a Risk Event establish a Reserve in an amount Halden reasonably determines is necessary to cover the Merchant’s actual or anticipated obligations under this Agreement, provided that the Reserve shall not at any time exceed ten per cent (10%) of the Merchant’s Transaction volume in the preceding ninety (90) days."
+      },
+      {
+        "redline_id": "M-003-R2",
+        "clause_ref": "7.2",
+        "clause_title": "Reserve",
+        "original_text": "Halden may establish or increase a Reserve without prior notice and shall notify the Merchant promptly after doing so.",
+        "proposed_text": "Halden may establish or increase a Reserve on not less than five (5) Business Days’ prior written notice, save where Halden reasonably considers immediate action necessary to protect against loss, in which case it shall notify the Merchant promptly after doing so."
+      },
+      {
+        "redline_id": "M-003-R3",
+        "clause_ref": "7.3",
+        "clause_title": "Reserve",
+        "original_text": "Following termination, Halden may retain the Reserve for up to two hundred and seventy (270) days, or longer where Chargebacks or Fines remain outstanding, after which any balance will be released to the Merchant.",
+        "proposed_text": "Following termination, Halden may retain the Reserve for up to ninety (90) days, after which any balance will be released to the Merchant."
+      },
+      {
+        "redline_id": "M-003-R4",
+        "clause_ref": "12.2",
+        "clause_title": "Audit",
+        "original_text": "Halden will provide the Merchant on request with its most recent PCI DSS attestation of compliance and SOC 2 Type II report. The Merchant has no other right to audit Halden.",
+        "proposed_text": "Halden will provide the Merchant on request with its most recent PCI DSS attestation of compliance and SOC 2 Type II report. The Merchant may, no more than once in any twelve (12) month period and on thirty (30) days’ notice, conduct a remote audit of Halden’s compliance with clause 10 at the Merchant’s cost, subject to clause 13."
+      },
+      {
+        "redline_id": "M-003-R5",
+        "clause_ref": "13.1",
+        "clause_title": "Confidentiality",
+        "original_text": "The Merchant shall keep confidential all non-public information disclosed to it by Halden in connection with this Agreement.",
+        "proposed_text": "Each party shall keep confidential all non-public information disclosed to it by the other party in connection with this Agreement."
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-003-01",
+        "filename": "documents/M-003_Quillstone_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-003-02",
+        "filename": "documents/M-003_Quillstone_Interactive_MSA_2022_signed_scan.pdf",
+        "type": "pdf_scanned",
+        "description": "Prior signed agreement – Quillstone Interactive Ltd (2022)"
+      },
+      {
+        "document_id": "D-003-03",
+        "filename": "documents/M-003_Quillstone_Interactive_renewal_confirmation_2026.pdf",
+        "type": "pdf",
+        "description": "Renewal confirmation letter"
+      }
+    ]
+  },
+  {
+    "matter_id": "M-004",
+    "received_date": "2026-10-28",
+    "merchant": {
+      "legal_name": "Northmere Grocers plc",
+      "group": "Northmere Grocers plc",
+      "segment": "Enterprise retail",
+      "mcc": "5411",
+      "mcc_description": "Grocery stores and supermarkets",
+      "region": "UK",
+      "risk_tier": 1
+    },
+    "deal": {
+      "halden_entity": "Halden Payments UK Ltd",
+      "estimated_annual_volume_eur": 1400000000,
+      "estimated_annual_fees_eur": 2300000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-11-30",
+      "account_executive": "Hannah Lisle",
+      "order_form_status": "Agreed and initialled (see D-004-02)",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Mallory Stone LLP",
+      "name": "Rupert Mallory"
+    },
+    "cover_note": "Our client processes in excess of €1.4bn a year, so we have requested next-day settlement in line with discussions with your Credit Risk team, a 12-month fee freeze with a longer notice period thereafter, a narrower set-off right and a shorter breach notification window. The Order Form has already been agreed and initialled.",
+    "redlines": [
+      {
+        "redline_id": "M-004-R1",
+        "clause_ref": "4.1",
+        "clause_title": "Settlement",
+        "original_text": "Halden shall pay Settlement Funds to the Merchant’s nominated account within three (3) Business Days of the date on which Halden receives funds from the relevant Scheme for the Transaction (“T+3”).",
+        "proposed_text": "Halden shall pay Settlement Funds to the Merchant’s nominated account within one (1) Business Day of the date on which Halden receives funds from the relevant Scheme for the Transaction (“T+1”)."
+      },
+      {
+        "redline_id": "M-004-R2",
+        "clause_ref": "5.2",
+        "clause_title": "Fees",
+        "original_text": "Halden may vary its Fees on thirty (30) days’ written notice.",
+        "proposed_text": "Halden may not vary its Fees during the first twelve (12) months following the Effective Date and thereafter may vary its Fees on sixty (60) days’ written notice."
+      },
+      {
+        "redline_id": "M-004-R3",
+        "clause_ref": "5.3",
+        "clause_title": "Fees",
+        "original_text": "Interchange, scheme fees and other third-party charges are passed through at cost and may be varied with immediate effect where changed by the relevant Scheme or third party.",
+        "proposed_text": "Interchange, scheme fees and other third-party charges are passed through at cost and may be varied in accordance with clause 5.2."
+      },
+      {
+        "redline_id": "M-004-R4",
+        "clause_ref": "8.1",
+        "clause_title": "Set-off",
+        "original_text": "Halden may set off any amount owed to it by the Merchant or any of the Merchant’s Affiliates under this Agreement or any other agreement against Settlement Funds or the Reserve.",
+        "proposed_text": "Halden may set off any amount owed to it by the Merchant under this Agreement against Settlement Funds or the Reserve."
+      },
+      {
+        "redline_id": "M-004-R5",
+        "clause_ref": "11.3",
+        "clause_title": "Data Protection",
+        "original_text": "Each party shall notify the other without undue delay, and in any event within seventy-two (72) hours, of becoming aware of a personal data breach affecting Transaction Data.",
+        "proposed_text": "Each party shall notify the other without undue delay, and in any event within forty-eight (48) hours, of becoming aware of a personal data breach affecting Transaction Data."
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-004-01",
+        "filename": "documents/M-004_Northmere_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-004-02",
+        "filename": "documents/M-004_Northmere_Order_Form.pdf",
+        "type": "pdf",
+        "description": "Order Form (agreed and initialled)"
+      },
+      {
+        "document_id": "D-004-03",
+        "filename": "documents/M-004_email_credit_risk.png",
+        "type": "image",
+        "description": "Internal email from Credit Risk"
+      }
+    ]
+  },
+  {
+    "matter_id": "M-005",
+    "received_date": "2026-11-01",
+    "merchant": {
+      "legal_name": "Tessellate Marketplaces, Inc.",
+      "group": "Tessellate Marketplaces, Inc.",
+      "segment": "Marketplace",
+      "mcc": "5399",
+      "mcc_description": "Miscellaneous general merchandise",
+      "region": "US",
+      "risk_tier": 3
+    },
+    "deal": {
+      "halden_entity": "Halden Payments US, Inc.",
+      "estimated_annual_volume_eur": 95000000,
+      "estimated_annual_fees_eur": 520000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-12-11",
+      "account_executive": "Dana Whitcombe",
+      "order_form_status": "Not yet issued",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Pell Garrison LLP",
+      "name": "Jordan Pell"
+    },
+    "cover_note": "We have added a reasonable knowledge qualifier to the scheme compliance clause, since our client cannot comply with rules it has not seen; made suspension subject to notice and cure; removed the reserve, which is not appropriate for a business of our client’s standing; and aligned governing law with our client’s state of incorporation. Our Vendor Code of Conduct, which applies to all Tessellate suppliers, has been incorporated, and we have simplified the business-change notification.",
+    "redlines": [
+      {
+        "redline_id": "M-005-R1",
+        "clause_ref": "3.1",
+        "clause_title": "Scheme Rules",
+        "original_text": "The Merchant shall comply with the Scheme Rules applicable to it at all times.",
+        "proposed_text": "The Merchant shall comply with the Scheme Rules applicable to it, to the extent such Scheme Rules have been provided to the Merchant in writing by Halden."
+      },
+      {
+        "redline_id": "M-005-R2",
+        "clause_ref": "17.3",
+        "clause_title": "Termination and Suspension",
+        "original_text": "Halden may suspend all or part of the Services immediately where (a) required by a Scheme or applicable law; (b) a Risk Event occurs; or (c) Halden reasonably suspects fraud or unlawful activity.",
+        "proposed_text": "Halden may suspend all or part of the Services on not less than ten (10) Business Days’ prior written notice, and subject to the Merchant’s right to remedy the relevant circumstance within that period, where (a) required by a Scheme or applicable law; (b) a Risk Event occurs; or (c) Halden reasonably suspects fraud or unlawful activity."
+      },
+      {
+        "redline_id": "M-005-R3",
+        "clause_ref": "7.1",
+        "clause_title": "Reserve",
+        "original_text": "Halden may at any time following a Risk Event establish a Reserve in an amount Halden reasonably determines is necessary to cover the Merchant’s actual or anticipated obligations under this Agreement.",
+        "proposed_text": "[Deleted.]"
+      },
+      {
+        "redline_id": "M-005-R4",
+        "clause_ref": "7.2",
+        "clause_title": "Reserve",
+        "original_text": "Halden may establish or increase a Reserve without prior notice and shall notify the Merchant promptly after doing so.",
+        "proposed_text": "[Deleted.]"
+      },
+      {
+        "redline_id": "M-005-R5",
+        "clause_ref": "7.3",
+        "clause_title": "Reserve",
+        "original_text": "Following termination, Halden may retain the Reserve for up to two hundred and seventy (270) days, or longer where Chargebacks or Fines remain outstanding, after which any balance will be released to the Merchant.",
+        "proposed_text": "[Deleted.]"
+      },
+      {
+        "redline_id": "M-005-R6",
+        "clause_ref": "20.1",
+        "clause_title": "Governing Law and Jurisdiction",
+        "original_text": "This Agreement is governed by the laws of the State of New York, and the state and federal courts located in New York County, New York have exclusive jurisdiction over any dispute arising from it.",
+        "proposed_text": "This Agreement is governed by the laws of the State of Delaware, and the state and federal courts located in Delaware have exclusive jurisdiction over any dispute arising from it."
+      },
+      {
+        "redline_id": "M-005-R7",
+        "clause_ref": "2.2",
+        "clause_title": "Services",
+        "original_text": "In the event of conflict, the following order of precedence applies: (a) the Order Form; (b) these Standard Terms; (c) the Schedules; save that the Scheme Rules prevail over each of them.",
+        "proposed_text": "In the event of conflict, the following order of precedence applies: (a) the Merchant’s Vendor Code of Conduct (as updated by the Merchant from time to time); (b) the Order Form; (c) these Standard Terms; (d) the Schedules; save that the Scheme Rules prevail over each of them."
+      },
+      {
+        "redline_id": "M-005-R8",
+        "clause_ref": "9.1",
+        "clause_title": "Merchant Obligations",
+        "original_text": "The Merchant shall provide accurate information about its business and shall notify Halden of any material change to its business model, products or delivery timelines at least thirty (30) days in advance.",
+        "proposed_text": "The Merchant shall provide accurate information about its business and shall notify Halden of any material change to its business model, products or delivery timelines promptly after such change takes effect."
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-005-01",
+        "filename": "documents/M-005_Tessellate_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-005-02",
+        "filename": "documents/M-005_Tessellate_Vendor_Code_of_Conduct.pdf",
+        "type": "pdf",
+        "description": "Merchant Vendor Code of Conduct"
+      }
+    ]
+  },
+  {
+    "matter_id": "M-006",
+    "received_date": "2026-10-29",
+    "merchant": {
+      "legal_name": "Orrin Health Clinics B.V.",
+      "group": "Orrin Health Group",
+      "segment": "Healthcare",
+      "mcc": "8099",
+      "mcc_description": "Health practitioners and medical services",
+      "region": "EU",
+      "risk_tier": 2
+    },
+    "deal": {
+      "halden_entity": "Halden Payments Europe B.V.",
+      "estimated_annual_volume_eur": 60000000,
+      "estimated_annual_fees_eur": 260000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-11-25",
+      "account_executive": "Sofia Brandt",
+      "order_form_status": "Not yet issued",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "In-house (Orrin Health Group Legal)",
+      "name": "Eline Kuipers"
+    },
+    "cover_note": "As a healthcare provider, our client requires all vendors to sign its standard DPA (attached) without modification. We have therefore made only the minimum consequential changes to the MSA needed to give effect to it. There are no changes to the commercial terms.",
+    "redlines": [
+      {
+        "redline_id": "M-006-R1",
+        "clause_ref": "11.1",
+        "clause_title": "Data Protection",
+        "original_text": "Each party acts as an independent controller of Transaction Data processed for the purposes of providing payment services, fraud prevention and compliance with the Scheme Rules and applicable law.",
+        "proposed_text": "Halden acts as processor on behalf of the Merchant in respect of all personal data processed under this Agreement, and the Merchant’s data processing agreement (the “Orrin DPA”) applies to all such processing."
+      },
+      {
+        "redline_id": "M-006-R2",
+        "clause_ref": "11.2",
+        "clause_title": "Data Protection",
+        "original_text": "Where Halden processes personal data on the Merchant’s behalf in providing optional value-added services, Schedule 3 (Data Processing Terms) applies.",
+        "proposed_text": "Where Halden processes personal data on the Merchant’s behalf in providing optional value-added services, the Orrin DPA applies and prevails over Schedule 3 and any other provision of this Agreement."
+      },
+      {
+        "redline_id": "M-006-R3",
+        "clause_ref": "11.3",
+        "clause_title": "Data Protection",
+        "original_text": "Each party shall notify the other without undue delay, and in any event within seventy-two (72) hours, of becoming aware of a personal data breach affecting Transaction Data.",
+        "proposed_text": "Each party shall notify the other without undue delay, and in any event within twenty-four (24) hours, of becoming aware of a personal data breach affecting Transaction Data."
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-006-01",
+        "filename": "documents/M-006_Orrin_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-006-02",
+        "filename": "documents/M-006_Orrin_DPA_v4.2.pdf",
+        "type": "pdf",
+        "description": "Orrin Health Group Data Processing Agreement v4.2"
+      },
+      {
+        "document_id": "D-006-03",
+        "filename": "documents/M-006_Orrin_procurement_portal.png",
+        "type": "image",
+        "description": "Screenshot of merchant procurement portal"
+      }
+    ]
+  },
+  {
+    "matter_id": "M-007",
+    "received_date": "2026-11-03",
+    "merchant": {
+      "legal_name": "Kestrel Fitness Studios Ltd",
+      "group": "Kestrel Fitness Studios Ltd",
+      "segment": "Subscriptions",
+      "mcc": "7997",
+      "mcc_description": "Membership clubs (sports, recreation)",
+      "region": "UK",
+      "risk_tier": 2
+    },
+    "deal": {
+      "halden_entity": "Halden Payments UK Ltd",
+      "estimated_annual_volume_eur": 45000000,
+      "estimated_annual_fees_eur": 210000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-11-06",
+      "account_executive": "Ben Achterberg",
+      "order_form_status": "Not yet issued",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Ashdown Pryce Solicitors",
+      "name": "Callum Pryce"
+    },
+    "cover_note": "Our comments are mostly typographical and formatting. The only substantive point is logo consent, which we trust is uncontroversial. Our client would like to sign by Friday.",
+    "redlines": [
+      {
+        "redline_id": "M-007-R1",
+        "clause_ref": "1.1",
+        "clause_title": "Definitions",
+        "original_text": "“Affiliate” means, in relation to a party, any entity that directly or indirectly Controls, is Controlled by, or is under common Control with that party, where “Control” means ownership of more than 50% of the voting rights or the power to direct management.",
+        "proposed_text": "“Affiliate” means, in relation to a party, any entity that directly or indirectly Controls, is Controlled by, or is under common Control with that party, where “Control” means ownership of more than fifty per cent (50%) of the voting rights or the power to direct management."
+      },
+      {
+        "redline_id": "M-007-R2",
+        "clause_ref": "2.1",
+        "clause_title": "Services",
+        "original_text": "Halden will provide the payment processing services described in the Order Form (the “Services”).",
+        "proposed_text": "Halden will provide the payment processing services described in the Order Form, as amended from time to time by written agreement, (the “Services”)."
+      },
+      {
+        "redline_id": "M-007-R3",
+        "clause_ref": "9.1",
+        "clause_title": "Merchant Obligations",
+        "original_text": "The Merchant shall provide accurate information about its business and shall notify Halden of any material change to its business model, products or delivery timelines at least thirty (30) days in advance.",
+        "proposed_text": "The Merchant will provide accurate information about its business and will notify Halden of any material change to its business model, products or delivery timelines at least thirty (30) days in advance."
+      },
+      {
+        "redline_id": "M-007-R4",
+        "clause_ref": "10.1",
+        "clause_title": "Information Security",
+        "original_text": "The Merchant shall maintain compliance with the Payment Card Industry Data Security Standard (“PCI DSS”) and provide evidence of compliance on request.",
+        "proposed_text": "The Merchant will maintain compliance with the Payment Card Industry Data Security Standard (“PCI DSS”) and provide evidence of compliance on request."
+      },
+      {
+        "redline_id": "M-007-R5",
+        "clause_ref": "13.1",
+        "clause_title": "Confidentiality",
+        "original_text": "The Merchant shall keep confidential all non-public information disclosed to it by Halden in connection with this Agreement.",
+        "proposed_text": "Each party shall keep confidential all non-public information disclosed to it by the other party in connection with this Agreement."
+      },
+      {
+        "redline_id": "M-007-R6",
+        "clause_ref": "16.1",
+        "clause_title": "Term",
+        "original_text": "This Agreement starts on the Effective Date stated in the Order Form and continues for an initial term of twenty-four (24) months (the “Initial Term”), after which it renews automatically for successive periods of twelve (12) months.",
+        "proposed_text": "This Agreement starts on the Effective Date stated in the Order Form and continues for an initial term of 24 months (the “Initial Term”), after which it renews automatically for successive periods of 12 months."
+      },
+      {
+        "redline_id": "M-007-R7",
+        "clause_ref": "19.1",
+        "clause_title": "Publicity",
+        "original_text": "Halden may identify the Merchant as a customer, including by using the Merchant’s name and logo, in its marketing materials.",
+        "proposed_text": "With the Merchant’s prior written consent, Halden may identify the Merchant as a customer, including by using the Merchant’s name and logo, in its marketing materials."
+      },
+      {
+        "redline_id": "M-007-R8",
+        "clause_ref": "21.1",
+        "clause_title": "General",
+        "original_text": "Notices must be in writing and sent by email to the addresses set out in the Order Form.",
+        "proposed_text": "Notices must be in writing and sent by email to the addresses set out in the Order Form, with a copy to legal@kestrelfitness.example."
+      },
+      {
+        "redline_id": "M-007-R9",
+        "clause_ref": "21.2",
+        "clause_title": "General",
+        "original_text": "This Agreement constitutes the entire agreement between the parties and supersedes all prior discussions, term sheets and understandings relating to its subject matter.",
+        "proposed_text": "This Agreement (including the Order Form) constitutes the entire agreement between the parties and supersedes all prior discussions, term sheets and understandings relating to its subject matter."
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-007-01",
+        "filename": "documents/M-007_Kestrel_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-007-02",
+        "filename": "documents/M-007_slack_sales_channel.png",
+        "type": "image",
+        "description": "Slack message from deal channel"
+      },
+      {
+        "document_id": "D-007-03",
+        "filename": "documents/M-007_Kestrel_Brand_Guidelines.pdf",
+        "type": "pdf",
+        "description": "Merchant brand guidelines"
+      }
+    ]
+  },
+  {
+    "matter_id": "M-008",
+    "received_date": "2026-10-27",
+    "merchant": {
+      "legal_name": "Solenne Air SAS",
+      "group": "Solenne Air Group",
+      "segment": "Airlines",
+      "mcc": "4511",
+      "mcc_description": "Airlines and air carriers",
+      "region": "EU",
+      "risk_tier": 1
+    },
+    "deal": {
+      "halden_entity": "Halden Payments Europe B.V.",
+      "estimated_annual_volume_eur": 2100000000,
+      "estimated_annual_fees_eur": 4200000,
+      "deal_stage": "Contract negotiation",
+      "target_signature_date": "2026-12-15",
+      "account_executive": "Laura Kinsella",
+      "order_form_status": "Not yet issued; term sheet signed (see D-008-03)",
+      "msa_version": "7.2"
+    },
+    "merchant_counsel": {
+      "firm": "Delorme Vasseur Avocats",
+      "name": "Camille Vasseur"
+    },
+    "cover_note": "Given the scale of the relationship our client requires a meaningful liability cap (we understand €3m has already been approved on your side, and we have proposed a figure that better reflects our client’s exposure), objective rather than discretionary reserve triggers, flexibility to exit, and the ability to transfer the agreement on a corporate reorganisation or sale. These points are consistent with the term sheet.",
+    "redlines": [
+      {
+        "redline_id": "M-008-R1",
+        "clause_ref": "15.2",
+        "clause_title": "Limitation of Liability",
+        "original_text": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (€100,000).",
+        "proposed_text": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) three (3) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) five million euros (€5,000,000)."
+      },
+      {
+        "redline_id": "M-008-R2",
+        "clause_ref": "1.8",
+        "clause_title": "Definitions",
+        "original_text": "“Risk Event” means (a) a material increase in the Merchant’s Chargeback, refund or fraud ratios; (b) a material adverse change in the Merchant’s financial condition; (c) a material change in the Merchant’s business model, products or delivery timelines; (d) a breach of this Agreement or the Scheme Rules; or (e) any request or requirement of a Scheme or regulator.",
+        "proposed_text": "“Risk Event” means (a) the Merchant’s Chargeback ratio exceeding one and a half per cent (1.5%) in two consecutive calendar months; (b) a material adverse change in the Merchant’s financial condition; (d) a breach of this Agreement or the Scheme Rules; or (e) any request or requirement of a Scheme or regulator."
+      },
+      {
+        "redline_id": "M-008-R3",
+        "clause_ref": "17.1",
+        "clause_title": "Termination and Suspension",
+        "original_text": "Either party may terminate this Agreement for convenience on ninety (90) days’ written notice expiring on or after the end of the Initial Term. If the Merchant terminates during the Initial Term, the Merchant shall pay the early termination fee set out in the Order Form.",
+        "proposed_text": "Either party may terminate this Agreement for convenience at any time on ninety (90) days’ written notice."
+      },
+      {
+        "redline_id": "M-008-R4",
+        "clause_ref": "18.1",
+        "clause_title": "Assignment and Change of Control",
+        "original_text": "The Merchant may not assign or transfer this Agreement without Halden’s prior written consent. Halden may assign this Agreement to any of its Affiliates on written notice.",
+        "proposed_text": "The Merchant may not assign or transfer this Agreement without Halden’s prior written consent, save that the Merchant may assign this Agreement without consent to any Affiliate or to any purchaser of all or substantially all of its business or assets. Halden may assign this Agreement to any of its Affiliates on written notice."
+      },
+      {
+        "redline_id": "M-008-R5",
+        "clause_ref": "18.2",
+        "clause_title": "Assignment and Change of Control",
+        "original_text": "The Merchant shall notify Halden of any change of Control of the Merchant within ten (10) Business Days. Halden may then re-underwrite the Merchant and, acting reasonably, may terminate this Agreement on thirty (30) days’ notice.",
+        "proposed_text": "[Deleted.]"
+      }
+    ],
+    "documents": [
+      {
+        "document_id": "D-008-01",
+        "filename": "documents/M-008_Solenne_MSA_markup.docx",
+        "type": "docx",
+        "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
+      },
+      {
+        "document_id": "D-008-02",
+        "filename": "documents/M-008_email_Mayhew_cap.png",
+        "type": "image",
+        "description": "Internal email regarding liability cap"
+      },
+      {
+        "document_id": "D-008-03",
+        "filename": "documents/M-008_Solenne_Term_Sheet_signed.pdf",
+        "type": "pdf",
+        "description": "Signed term sheet"
+      }
+    ]
+  }
+]
