@@ -14,7 +14,7 @@ Treat **4 November 2026** as "today" for any date reasoning (for example, whethe
 matters.json        8 negotiation matters (schema below)
 msa_standard.md     Halden Standard Terms v7.2, the unmodified baseline every markup is made against
 playbook.md         Negotiation positions for 15 clause areas, general rules G1–G9, approval matrix
-documents/          20 supporting files referenced by the matters
+data/               20 supporting files referenced by the matters
 README.md           This file
 ```
 
@@ -59,7 +59,7 @@ A JSON array. Each element is one matter:
   "documents": [
     {
       "document_id": "D-002-01",
-      "filename": "documents/M-002_Velora_MSA_markup.docx",
+      "filename": "data/M-002_Velora_MSA_markup.docx",
       "type": "docx",                        // docx | pdf | pdf_scanned | image
       "description": "..."                   // Sales Ops' description at upload; may be incomplete
     }
