@@ -107,6 +107,15 @@ export function OverallAssessment({
   const hasCurrentEscalation = run.escalations.some(
     (submission) => !submission.stale && submission.version === run.version,
   );
+  const updatedNextStep =
+    recorded && hasCurrentEscalation && suggestedStep !== recorded.action
+      ? suggestedStep
+      : null;
+  const recordedStepLabel = updatedNextStep
+    ? "Saved review decision"
+    : isCounsel
+      ? "Your next step"
+      : "Counsel’s next step";
   const editable = isCounsel && run.matter_status !== "signed";
   const locked =
     !editable || busy || !hasAssessment || run.review_blockers.length > 0;
@@ -219,27 +228,19 @@ export function OverallAssessment({
                   <p className="clause-text">
                     <strong>
                       {recorded
-                        ? `${isCounsel ? "Your next step" : "Counsel’s next step"}: ${humanize(recorded.action)}`
+                        ? `${recordedStepLabel}: ${humanize(recorded.action)}`
                         : "Review completed"}
                     </strong>
                   </p>
                   {recorded?.reason && (
                     <p className="clause-text">{recorded.reason}</p>
                   )}
-                  {recorded &&
-                    hasCurrentEscalation &&
-                    suggestedStep &&
-                    suggestedStep !== recorded.action && (
-                      <div className="matter-suggestion">
-                        <h4>
-                          Next step from clause review:{" "}
-                          {humanize(suggestedStep)}
-                        </h4>
-                        <p className="assessment-copy">
-                          {run.next_step_reason}
-                        </p>
-                      </div>
-                    )}
+                  {updatedNextStep && (
+                    <div className="matter-suggestion">
+                      <h4>Current next step: {humanize(updatedNextStep)}</h4>
+                      <p className="assessment-copy">{run.next_step_reason}</p>
+                    </div>
+                  )}
                 </>
               ) : (
                 <>

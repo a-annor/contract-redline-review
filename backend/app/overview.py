@@ -4,14 +4,13 @@ import json
 from statistics import fmean
 
 from . import workflow
-from .policy import policy_catalog
 from .store import Store
 
 MATTER_STATUSES = (
     'processing', 'ready_for_review', 'in_progress', 'escalated', 'returned',
     'negotiated', 'signed',
 )
-AREAS = [{'value': 'all', 'label': 'All areas'}] + [
+AREAS = [{'value': 'all', 'label': 'All areas'}, {'value': 'unassigned', 'label': 'Not assigned'}] + [
     {'value': actor['role'], 'label': actor['name']}
     for actor in workflow.ACTORS if actor['role'] != 'CC'
 ]
@@ -51,23 +50,12 @@ def period_start(period: str, today: date) -> date | None:
     return today - timedelta(days=int(period) - 1) if period != 'all' else None
 
 
-def assessment_roles(assessment: dict, catalog: dict) -> set[str]:
-    """Combine topic owners and required specialists for escalation."""
-    roles = set(assessment.get('approval_roles', []))
-    for ref in assessment.get('policy_refs', []):
-        roles.update(catalog['escalation_routes'].get(ref, []))
-    roles.update(catalog['fallbacks'].get(assessment.get('fallback_id'), {}).get('roles', []))
-    return roles.intersection(catalog['roles']) - {'CC'}
-
-
 def classification_snapshot(run: dict) -> list[dict]:
-    """Freeze classification and source-owned roles when a review is prepared."""
-    catalog = policy_catalog(run['evidence'])
+    """Freeze initial classifications when a review is prepared."""
     return [
         {
             'clause_ref': clause['amendment']['clause_ref'],
             'classification': clause.get('original_assessment', {}).get('classification'),
-            'roles': sorted(assessment_roles(clause.get('original_assessment', {}), catalog)),
         }
         for clause in run['clauses']
     ]
@@ -95,7 +83,7 @@ def initial_classification_history(run: dict, events: list[dict], today: date) -
         snapshot = detail['classification_snapshot']
         if isinstance(snapshot, list) and all(
             isinstance(row, dict) and isinstance(row.get('clause_ref'), str)
-            and isinstance(row.get('roles'), list) for row in snapshot
+            for row in snapshot
         ):
             return first_time.date(), snapshot, bool(run['clauses'] and not snapshot)
         return None, [], True
@@ -124,40 +112,54 @@ def build_overview(
     start = period_start(period, today)
     status_counts = dict.fromkeys(MATTER_STATUSES, 0)
     completed_reviews = 0
+    unassigned = area == 'unassigned'
+    specific_role = area not in {'all', 'unassigned'}
     decision_states = {}
     workload, classified = {}, {}
     review_samples, review_omitted = [], 0
     missing_classification_history = set()
 
     for run in records:
-        catalog = policy_catalog(run['evidence'])
-        current_matches = area == 'all' or any(
-            area in assessment_roles(clause['assessment'], catalog)
-            for clause in run['clauses']
+        current_clauses = [
+            (submission['id'], clause)
+            for submission in workflow.current_escalations(run)
+            for clause in submission['clauses']
+            if clause['roles']
+        ]
+        matches_current = area == 'all' or (
+            not current_clauses if unassigned
+            else any(area in clause['roles'] for _, clause in current_clauses)
         )
         current = None
-        if not run.get('archived', False) and current_matches:
+        if matches_current and not run.get('archived', False):
             current = workflow.detail(run, store)
         if current and current['matter_status'] in status_counts:
             status_counts[current['matter_status']] += 1
             completed_reviews += int(current['reviewed'])
+            for submission_id, clause in current_clauses:
+                for role in set(clause['roles']):
+                    if area == 'all' or role == area:
+                        key = (run['id'], submission_id, clause['amendment_id'], role)
+                        decision = clause['decisions'].get(role)
+                        status = DECISION_STATUSES.get(decision.get('decision')) if decision else 'needs_review'
+                        if status:
+                            decision_states[key] = status
+        # Previous and archived requests still identify matters that reached the role.
+        submitted_refs = set()
+        if area != 'all':
             for submission in run['escalations']:
-                if submission['stale'] or submission['version'] != run['version']:
+                sent_at = event_time(submission.get('at'))
+                if sent_at and sent_at.date() > today:
                     continue
-                for clause in submission['clauses']:
-                    for role in set(clause['roles']):
-                        if area == 'all' or role == area:
-                            key = (run['id'], submission['id'], clause['amendment_id'], role)
-                            decision = clause['decisions'].get(role)
-                            status = DECISION_STATUSES.get(decision.get('decision')) if decision else 'needs_review'
-                            if status:
-                                decision_states[key] = status
-        # Archive changes queue visibility, not recorded history. Original topic
-        # ownership prevents a later override from backdating a different cohort.
+                submitted_refs.update(
+                    clause['clause_ref'] for clause in submission['clauses']
+                    if clause['roles'] and (unassigned or area in clause['roles'])
+                )
+            matches_history = not submitted_refs if unassigned else bool(submitted_refs)
+            if not matches_history:
+                continue
         events = current['events'] if current else store.events(run['id'])
         first_prepared, initial_snapshot, missing_history = initial_classification_history(run, events, today)
-        if area != 'all' and not any(area in row['roles'] for row in initial_snapshot):
-            continue
         if missing_history:
             missing_classification_history.add(run['id'])
         dated_events = [(event_time(event.get('at')), event) for event in events]
@@ -200,7 +202,7 @@ def build_overview(
             review_omitted += 1
         initial_classes = {}
         for row in initial_snapshot:
-            if area != 'all' and area not in row['roles']:
+            if specific_role and row['clause_ref'] not in submitted_refs:
                 continue
             if not first_prepared or (start and first_prepared < start):
                 continue

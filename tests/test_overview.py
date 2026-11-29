@@ -4,8 +4,7 @@ from datetime import date
 
 import pytest
 
-from backend.app.overview import CLASSIFICATIONS, MATTER_STATUSES, assessment_roles, build_overview
-from backend.app.policy import policy_catalog
+from backend.app.overview import CLASSIFICATIONS, MATTER_STATUSES, build_overview
 from backend.app.store import Store
 from backend.app.workflow import WorkflowError, submit_escalation
 from tests.test_api import api
@@ -33,6 +32,7 @@ def packet(store):
                    refs=['PB-01','PB-06'], roles=['GC','FIN'])
     finish_review(run)
     submission = submit_escalation(run, 'counsel-demo')
+    submission['at'] = '2026-11-28T09:30:00Z'
     return run, submission
 
 
@@ -127,21 +127,38 @@ def test_current_waiting_excludes_stale_versions_and_archived_runs(store, inacti
     assert overview([run],store)['totals']['waiting_decisions'] == 0
 
 
-def test_area_owners_come_from_policy_plus_explicit_specialists_not_cc_or_metadata(store):
-    privacy = prepared(store, refs=['PB-09'])
-    assessment = privacy['clauses'][0]['assessment']
-    assessment['fallback_id'] = 'PB-09-A'
-    catalog = policy_catalog(privacy['evidence'])
-    assert assessment_roles(assessment,catalog) == {'HoP'}
-    assert assessment_roles({**assessment,'approval_roles':['GC']},catalog) == {'HoP','GC'}
-    assert assessment_roles({'policy_refs':['PB-06']},catalog) == {'CR','FIN'}
-    assert assessment_roles({'policy_refs':['G9']},catalog) == {'HCL'}
-    assert assessment_roles({'policy_refs':['G1']},catalog) == set()
-    assert assessment_roles({'policy_refs':['unknown'],'approval_roles':['made-up']},catalog) == set()
-    unprocessed = store.create_run('GC FIN privacy', {'matter_id':'unprocessed','merchant':{},'deal':{}})
-    unprocessed['status'] = 'failed'
-    assert overview([unprocessed],store)['totals']['matters'] == 0
-    assert overview([unprocessed],store,area='GC')['totals']['matters'] == 0
+def test_area_excludes_playbook_routes_without_a_submitted_request(store, monkeypatch):
+    run, submission = packet(store)
+    submission['clauses'][0]['roles'] = ['GC']
+    unsubmitted = prepared(store, refs=['PB-01'])
+    for item in (run, unsubmitted):
+        item['clauses'][0]['assessment']['policy_refs'] = ['PB-06']
+    histories(monkeypatch, store, {
+        item['id']: [audit('run_created', '2026-11-28T08:00:00Z'),
+                     audit('review_prepared', '2026-11-28T08:30:00Z'),
+                     audit('review_completed', '2026-11-28T09:00:00Z')]
+        for item in (run, unsubmitted)
+    })
+    overall = overview([run, unsubmitted], store)
+    assert overall['totals']['matters'] == 2
+    legal = overview([run, unsubmitted], store, area='GC', period='all')
+    assert legal['totals'] == {'matters':1, 'completed_reviews':1, 'waiting_decisions':1, 'escalated_matters':1}
+    assert legal['status_counts']['escalated'] == 1
+    assert legal['status_counts']['ready_for_review'] == 0
+    assert legal['turnaround']['review']['sample_size'] == 1
+    assert legal['weekly_counts'][-1]['reviewed_matters'] == 1
+    assert legal['classification_trend'][-1]['counts']['outside_playbook'] == 1
+    for role in ('FIN', 'CR'):
+        result = overview([run, unsubmitted], store, area=role, period='all')
+        assert not any(result['totals'].values())
+        assert not any(result['status_counts'].values())
+        assert result['turnaround']['review']['sample_size'] == 0
+        assert result['weekly_counts'] == result['classification_trend'] == []
+    unassigned = overview([run, unsubmitted], store, area='unassigned', period='all')
+    assert unassigned['totals'] == {'matters':1, 'completed_reviews':0, 'waiting_decisions':0, 'escalated_matters':0}
+    assert unassigned['status_counts']['ready_for_review'] == 1
+    assert unassigned['weekly_counts'][-1]['new_matters'] == 1
+    assert unassigned['classification_trend'][-1]['counts']['within_standard'] == 1
 
 
 def test_weeks_are_monday_utc_partial_period_only_and_matter_unique(store, monkeypatch):
@@ -268,17 +285,24 @@ def test_archive_removes_current_work_but_preserves_signed_reviews_classificatio
     assert result['classification_trend'][-1]['counts']['outside_playbook'] == 1
 
 
-def test_historical_area_uses_original_roles_current_workload_uses_current_roles(store, monkeypatch):
-    run = prepared(store,refs=['PB-09'])
-    run['clauses'][0]['assessment'].update(policy_refs=['PB-01'],approval_roles=['GC'])
+def test_historical_area_retains_preparation_for_previous_submitted_terms(store, monkeypatch):
+    run, previous = packet(store)
+    previous['stale'] = True
+    previous['clauses'][0]['roles'] = ['HoP']
+    current = {**deepcopy(previous), 'id': 'current', 'stale': False}
+    current['clauses'][0]['roles'] = ['GC']
+    run['escalations'].append(current)
     histories(monkeypatch,store,{run['id']:[
         audit('run_created','2026-11-28T08:00:00Z'),
+        audit('review_prepared','2026-11-28T08:30:00Z'),
         audit('review_completed','2026-11-28T09:00:00Z'),
     ]})
     legal, privacy = overview([run],store,area='GC'), overview([run],store,area='HoP')
     assert legal['totals']['matters'] == 1 and privacy['totals']['matters'] == 0
-    assert legal['turnaround']['review']['sample_size'] == 0
+    assert legal['totals']['waiting_decisions'] == 1 and privacy['totals']['waiting_decisions'] == 0
+    assert legal['turnaround']['review']['sample_size'] == 1
     assert privacy['turnaround']['review']['sample_size'] == 1
+    assert privacy['classification_trend'][-1]['counts']['outside_playbook'] == 1
 
 
 @pytest.mark.parametrize('actor_id', ['counsel-demo','fin-demo','unknown-person'])
@@ -298,10 +322,12 @@ def test_http_contract_role_options_and_invalid_filters(api):
     assert data.keys() == {'totals','status_counts','decision_counts','filters','weekly_counts','classifications',
                            'classification_trend','turnaround','classification_history_omitted_matters'}
     assert data['filters']['areas'] == [
-        {'value':'all','label':'All areas'}, {'value':'HCL','label':'Head of Commercial Legal'},
+        {'value':'all','label':'All areas'}, {'value':'unassigned','label':'Not assigned'},
+        {'value':'HCL','label':'Head of Commercial Legal'},
         {'value':'GC','label':'General Counsel'}, {'value':'CR','label':'Credit Risk'},
         {'value':'FIN','label':'Finance (Pricing)'}, {'value':'HoP','label':'Head of Privacy'},
         {'value':'HIS','label':'Head of Information Security'}]
+    assert client.get('/api/overview', params={'area':'unassigned'}).status_code == 200
     for params in [{'area':'corporate'},{'period':'365'}]:
         assert client.get('/api/overview',params=params).status_code == 422
 
@@ -365,16 +391,18 @@ def test_reassessment_does_not_backdate_current_original_into_ambiguous_legacy_h
     assert all(not any(week['counts'].values()) for week in result['classification_trend'])
 
 
-def test_recorded_initial_snapshot_freezes_classification_date_and_source_owned_roles(store, monkeypatch):
+def test_recorded_initial_snapshot_counts_the_classification_for_actual_recipient(store, monkeypatch):
     import json
     from backend.app.overview import classification_snapshot
-    run = prepared(store,classification='outside_playbook',refs=['PB-01'])
+    run, submission = packet(store)
+    submission['clauses'][0]['roles'] = ['GC']
     first_snapshot = classification_snapshot(run)
     run['version'] = 2
+    submission['version'] = run['version']
     for key in ['assessment','original_assessment']:
         run['clauses'][0][key].update(classification='within_standard',policy_refs=['PB-09'])
     second_snapshot = classification_snapshot(run)
-    assert first_snapshot[0]['classification'] == 'outside_playbook' and first_snapshot[0]['roles'] == ['GC']
+    assert first_snapshot[0]['classification'] == 'outside_playbook'
     events = [
         {**audit('review_prepared','2026-11-17T10:00:00Z',version=1),
          'detail':json.dumps({'classification_snapshot':first_snapshot})},
@@ -390,7 +418,7 @@ def test_recorded_initial_snapshot_freezes_classification_date_and_source_owned_
     assert sum(week['counts']['within_standard'] for week in original_owner['classification_trend']) == 0
     assert not new_owner['classification_trend']
     assert original_owner['classification_history_omitted_matters'] == 0
-    assert new_owner['totals']['matters'] == 1 and original_owner['totals']['matters'] == 0
+    assert new_owner['totals']['matters'] == 0 and original_owner['totals']['matters'] == 1
     recent = overview([run],store,period='7')
     assert all(not any(week['counts'].values()) for week in recent['classification_trend'])
 
@@ -410,16 +438,18 @@ def test_later_recorded_snapshot_cannot_replace_an_unknown_legacy_first_review(s
     assert all(not any(week['counts'].values()) for week in result['classification_trend'])
 
 
-def test_recorded_first_snapshot_freezes_classification_and_owner_after_reassessment(store, monkeypatch):
+def test_legacy_first_snapshot_still_counts_a_superseded_submission(store, monkeypatch):
     import json
     from backend.app.overview import classification_snapshot
-    run = prepared(store,classification='outside_playbook',refs=['PB-01'])
+    run, submission = packet(store)
+    submission['stale'] = True
     first = classification_snapshot(run)
+    first[0]['roles'] = ['FIN']
     run['version'] = 2
     for key in ['assessment','original_assessment']:
         run['clauses'][0][key].update(classification='within_standard',policy_refs=['PB-09'])
     second = classification_snapshot(run)
-    assert first[0]['classification'] == 'outside_playbook' and first[0]['roles'] == ['GC']
+    assert first[0]['classification'] == 'outside_playbook'
     events = [
         {**audit('review_prepared','2026-11-17T10:00:00Z',version=1),
          'detail':json.dumps({'message':'Initial review prepared.','classification_snapshot':first})},

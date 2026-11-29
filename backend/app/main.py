@@ -111,7 +111,7 @@ def create_app(settings: Settings | None = None):
 
     @app.get('/api/overview')
     def overview(actor_id: str = 'gc-demo',
-                 area: Literal['all', 'HCL', 'GC', 'CR', 'FIN', 'HoP', 'HIS'] = 'all',
+                 area: Literal['all', 'unassigned', 'HCL', 'GC', 'CR', 'FIN', 'HoP', 'HIS'] = 'all',
                  period: Literal['7', '30', '90', 'all'] = '30'):
         return build_overview(store.list(), store, actor_id, area=area, period=period)
 
@@ -295,6 +295,13 @@ def create_app(settings: Settings | None = None):
     @app.put('/api/runs/{run_id}/summary')
     def edit_summary(run_id: str, request: SummaryUpdate):
         def change(run):
+            if request.expected_sign_off_count is not None:
+                decisions = sum(len(clause['decisions']) for packet in workflow.current_escalations(run)
+                                for clause in packet['clauses'])
+                if decisions != request.expected_sign_off_count:
+                    raise workflow.WorkflowError(
+                        'An escalation decision changed. Review the latest decision before saving the deal summary.'
+                    )
             changed = run['summary']['text'] != request.text
             update_summary(run, request.text)
             if request.next_step is not None:

@@ -12,6 +12,7 @@ from .workflow import ACTORS, current_escalations
 
 
 SIGN_OFF_LABELS = {'approve': 'Accepted', 'decline': 'Declined', 'return': 'Returned'}
+XML_ILLEGAL_CHARACTERS = re.compile(r'[\x00-\x08\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 
 
 def safe(value):
@@ -19,7 +20,8 @@ def safe(value):
         return ''
     if isinstance(value, (int, float)):
         return value
-    value = str(value)
+    # Word and PDF text can contain line breaks that Excel's XML cannot store.
+    value = XML_ILLEGAL_CHARACTERS.sub('', str(value).replace('\v', '\n').replace('\f', '\n'))
     return "'" + value if value.startswith(('=', '+', '-', '@')) else value
 
 

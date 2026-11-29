@@ -901,6 +901,72 @@ def test_summary_refresh_cannot_miss_second_joint_signoff_when_summary_already_s
     assert saved['escalations'][0]['clauses'][0]['decisions']['FIN']['decision'] == 'approve'
 
 
+@pytest.mark.parametrize('roles,reviewer,next_step', [
+    (['GC'], 'gc-demo', 'ready_to_sign'),
+    (['CR', 'FIN'], 'cr-demo', 'escalate'),
+])
+def test_manual_summary_rechecks_same_version_signoffs(api, roles, reviewer, next_step):
+    from backend.app.workflow import submit_escalation
+    from tests.test_workflow import open_submission_evidence
+
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=roles,
+               policy_ref='PB-01' if roles == ['GC'] else 'PB-06')
+    finish_review(run)
+    packet = submit_escalation(run, 'counsel-demo')
+    open_submission_evidence(run, reviewer)
+    app.state.store.save(run)
+    url = f'/api/runs/{run["id"]}'
+    approved = client.post(f'{url}/escalations/{packet["id"]}/decisions', json={
+        'amendment_id': 'new-amendment', 'actor_id': reviewer, 'decision': 'approve',
+        'reason': 'The submitted terms are acceptable.',
+    })
+    assert approved.status_code == 200
+    assert approved.json()['version'] == run['version']
+    assert approved.json()['next_step'] == next_step
+
+    blocked = client.put(f'{url}/summary', json=request_body(
+        run, text='Approval is still outstanding.', next_step='escalate', expected_sign_off_count=0,
+    ))
+    assert blocked.status_code == 409
+    assert 'escalation decision changed' in blocked.json()['detail']
+    unchanged = client.get(url).json()
+    assert unchanged['summary']['stale'] and unchanged['summary']['text'] == run['summary']['text']
+    assert not unchanged['can_export']
+
+    saved = client.put(f'{url}/summary', json=request_body(
+        run, text='Counsel has reviewed the recorded decision.', next_step=next_step, expected_sign_off_count=1,
+    ))
+    assert saved.status_code == 200
+    assert saved.json()['summary']['accepted_next_step'] == next_step
+    assert saved.json()['can_export']
+
+
+def test_export_handles_pasted_line_breaks_in_the_saved_summary(api):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    client, app, _ = api
+    run = seed(app)
+    finish_review(run)
+    app.state.store.save(run)
+    url = f'/api/runs/{run["id"]}'
+    text = 'The cap is €2 million.\vReview is complete.\fSign\x01 the terms.'
+    saved = client.put(f'{url}/summary', json=request_body(run, text=text))
+    assert saved.status_code == 200
+    assert saved.json()['summary']['text'] == text
+
+    response = client.get(f'{url}/export.xlsx')
+    assert response.status_code == 200
+    book = load_workbook(BytesIO(response.content), read_only=True)
+    try:
+        assert 'The cap is €2 million.\nReview is complete.\nSign the terms.' in [
+            row[0] for row in book['Deal summary'].values
+        ]
+    finally:
+        book.close()
+
+
 @pytest.mark.parametrize('action', ['override','decision','disposition_reason','disposition_owner'])
 def test_blank_required_user_reasons_and_resolution_owner_are_rejected_before_state_changes(api, action):
     from backend.app.workflow import submit_escalation

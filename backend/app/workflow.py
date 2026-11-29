@@ -410,6 +410,8 @@ def submit_escalation(run, actor_id, comments=None):
 
 
 def decide_escalation(run, submission_id, request):
+    if run.get('archived'):
+        raise WorkflowError('Commercial Counsel must restore this matter before a decision can be recorded.')
     submission = next((s for s in run['escalations'] if s['id'] == submission_id), None)
     if not submission or submission['stale'] or submission['version'] != run['version']:
         raise WorkflowError('This escalation version is stale or unavailable.')

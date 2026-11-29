@@ -455,6 +455,31 @@ def test_signed_lifecycle_remains_immutable_and_takes_precedence(tmp_path):
         ))
 
 
+def test_archived_escalation_can_be_decided_after_restoring(tmp_path):
+    store = Store(tmp_path / 'reviews.sqlite3')
+    run = ready_run(store, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    submission = submit_escalation(run, 'counsel-demo')
+    open_submission_evidence(run, 'gc-demo')
+    store.save(run)
+    store.set_archived(run['id'], True)
+    archived = store.get(run['id'])
+    request = EscalationDecision(
+        amendment_id='new-amendment', actor_id='gc-demo', decision='approve',
+        reason='Approve these exact terms.',
+    )
+    with pytest.raises(WorkflowError, match='Commercial Counsel must restore'):
+        decide_escalation(archived, submission['id'], request)
+    assert not archived['escalations'][0]['clauses'][0]['decisions']
+    assert detail(archived, store)['matter_status'] == 'escalated'
+
+    store.set_archived(run['id'], False)
+    restored = store.get(run['id'])
+    assert restored['version'] == archived['version']
+    accepted = decide_escalation(restored, submission['id'], request)
+    assert accepted['decisions']['GC']['decision'] == 'approve'
+
+
 def test_accepted_escalation_stays_escalated_until_signature_is_recorded(tmp_path):
     from backend.app.workflow import record_lifecycle
     store = Store(tmp_path / 'reviews.sqlite3')

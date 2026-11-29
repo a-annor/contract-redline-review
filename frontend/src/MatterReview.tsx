@@ -380,12 +380,14 @@ export function MatterReview({
           </button>
         </div>
       )}
-      {!config?.configured && !run.error && (
-        <div className="inline-alert error-message">
-          <strong>Review is currently unavailable.</strong> Your documents are
-          saved. Please try again later.
-        </div>
-      )}
+      {config?.configured === false &&
+        run.status === "needs_configuration" &&
+        !run.error && (
+          <div className="inline-alert error-message">
+            <strong>Review is currently unavailable.</strong> Your documents are
+            saved. Please try again later.
+          </div>
+        )}
       {processing.includes(run.status) && (
         <div className="panel processing-panel">
           <div className="processing-title">
@@ -574,9 +576,27 @@ export function MatterReview({
           run={run}
           isCounsel={isCounsel}
           busy={busy}
-          saveSummary={(text, nextStep) =>
-            mutate("/summary", { text, next_step: nextStep }, "PUT", false)
-          }
+          saveSummary={(text, nextStep) => {
+            const signOffCount = run.escalations
+              .filter(
+                (packet) => !packet.stale && packet.version === run.version,
+              )
+              .flatMap((packet) => packet.clauses)
+              .reduce(
+                (count, clause) => count + Object.keys(clause.decisions).length,
+                0,
+              );
+            return mutate(
+              "/summary",
+              {
+                text,
+                next_step: nextStep,
+                expected_sign_off_count: signOffCount,
+              },
+              "PUT",
+              false,
+            );
+          }}
           completeReview={(decision, summary, escalationComments) =>
             mutate(
               "/complete",

@@ -79,6 +79,8 @@ export default function App() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [runId, setRunId] = useState<string | null>(selectedId);
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const [focusedEscalationId, setFocusedEscalationId] = useState<string | null>(
     selectedEscalationId,
   );
@@ -146,6 +148,7 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   useEffect(() => {
+    setFailedRunId(null);
     if (!runId || !session) {
       setDetail(null);
       return;
@@ -170,17 +173,20 @@ export default function App() {
           setRunId(null);
           setFocusedEscalationId(null);
           setDetail(null);
+          setError(e.message);
+        } else {
+          setFailedRunId(runId);
         }
-        setError(e.message);
       });
     return () => {
       current = false;
       controller.abort();
     };
-  }, [runId, session]);
+  }, [runId, session, detailAttempt]);
+  const selectedDetail = detail?.id === runId ? detail : null;
   const hasActiveRuns =
     runs.some((run) => activeStatuses.includes(run.status)) ||
-    Boolean(detail && activeStatuses.includes(detail.status));
+    Boolean(selectedDetail && activeStatuses.includes(selectedDetail.status));
   useEffect(() => {
     if (!session || !hasActiveRuns) return;
     let current = true;
@@ -460,10 +466,10 @@ export default function App() {
             start={() => startReview(draft)}
           />
         ) : runId ? (
-          detail ? (
+          selectedDetail ? (
             <MatterReview
               key={runId}
-              run={detail}
+              run={selectedDetail}
               focusedEscalationId={focusedEscalationId}
               actor={actor}
               actors={actors}
@@ -471,6 +477,21 @@ export default function App() {
               back={home}
               config={config}
             />
+          ) : failedRunId === runId ? (
+            <div className="form-field">
+              <ErrorBanner message="We couldn’t open this matter." />
+              <div className="button-row">
+                <button
+                  className="button primary"
+                  onClick={() => setDetailAttempt((attempt) => attempt + 1)}
+                >
+                  Try again
+                </button>
+                <button className="button secondary" onClick={home}>
+                  All matters
+                </button>
+              </div>
+            </div>
           ) : (
             <Loading>Opening matter…</Loading>
           )

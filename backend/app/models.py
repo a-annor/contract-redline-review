@@ -184,6 +184,7 @@ class ReviewCompletion(EscalationSubmission):
 class SummaryUpdate(ReviewAction):
     text: NonBlankText
     next_step: Literal['negotiate', 'escalate', 'ready_to_sign'] | None = None
+    expected_sign_off_count: int | None = Field(default=None, ge=0)
 
 class LifecycleUpdate(ReviewAction):
     status: Literal['negotiated', 'signed']

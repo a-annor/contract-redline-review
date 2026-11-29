@@ -1,10 +1,20 @@
 import { useState, useCallback, useEffect } from "react";
-import type { Actor, EscalationClause, RunDetail } from "./types";
+import type { Actor, Escalation, EscalationClause, RunDetail } from "./types";
 import type { Mutate } from "./api";
 import { EvidenceDocuments, InlineCitations } from "./ClauseEvidence";
 import { policyPassage } from "./citations";
 import { DecisionDialog, ReviewConfirmationDialog } from "./ReviewDialogs";
 import { Icon, Pill, humanize, roleNames } from "./ui";
+
+const decisionOutcomes: Record<string, string> = {
+  approve: "Accepted",
+  decline: "Declined",
+  return: "Returned",
+};
+
+function decisionOutcome(decision: string) {
+  return decisionOutcomes[decision] ?? humanize(decision);
+}
 
 export function Escalations({
   run,
@@ -41,6 +51,8 @@ export function Escalations({
     if (!busy) setConfirmSubmit(false);
   }, [busy]);
   const canSubmit = actor.role === "CC" && run.can_submit;
+  const isCurrent = (submission: Escalation) =>
+    !submission.stale && submission.version === run.version;
   return (
     <>
       {canSubmit && (
@@ -64,10 +76,14 @@ export function Escalations({
         >
           <div className="escalation-head">
             <h2>
-              {submission.stale ? "Superseded terms" : "Escalation request"}
+              {isCurrent(submission)
+                ? "Escalation request"
+                : "Superseded terms"}
             </h2>
-            <Pill value={submission.stale ? "review_required" : "escalate"}>
-              {submission.stale ? "Superseded" : "Submitted"}
+            <Pill
+              value={isCurrent(submission) ? "escalate" : "review_required"}
+            >
+              {isCurrent(submission) ? "Submitted" : "Superseded"}
             </Pill>
           </div>
           {submission.review_decision?.reason &&
@@ -112,11 +128,13 @@ export function Escalations({
               const source = policyPassage(citedSources, rule);
               return source ? [{ evidence_id: source.id, quote: rule }] : [];
             });
-            const canDecide =
-              !submission.stale &&
+            const current = isCurrent(submission);
+            const assigned =
+              current &&
               clause.roles.includes(actor.role) &&
               !clause.decisions[actor.role] &&
               actor.id !== submission.submitted_by;
+            const canDecide = assigned && !run.archived;
             const evidenceOpened = requiredEvidenceIds.every(
               (id) =>
                 documentCoveredEvidenceIds.includes(id) &&
@@ -167,17 +185,24 @@ export function Escalations({
                     <span className="role-chip" key={role}>
                       {roleNames[role] ?? role}:{" "}
                       {clause.decisions[role]
-                        ? humanize(clause.decisions[role].decision)
-                        : "Needs review"}
+                        ? decisionOutcome(clause.decisions[role].decision)
+                        : current
+                          ? "Needs review"
+                          : "No decision recorded"}
                     </span>
                   ))}
                 </div>
                 {Object.entries(clause.decisions).map(([role, value]) => (
                   <p className="source-note" key={role}>
-                    {roleNames[role] ?? role} · {humanize(value.decision)}:{" "}
-                    {value.reason}
+                    {roleNames[role] ?? role} ·{" "}
+                    {decisionOutcome(value.decision)}: {value.reason}
                   </p>
                 ))}
+                {assigned && run.archived && (
+                  <p className="source-note">
+                    Commercial Counsel can restore this matter for review.
+                  </p>
+                )}
                 {canDecide && (
                   <div className="escalation-decision-action">
                     {!evidenceOpened && (

@@ -93,10 +93,10 @@ export function Overview({
         <h1>Overview</h1>
         <div className="gc-overview-filters">
           <div className="gc-filter">
-            <label htmlFor="overview-area">Area</label>
+            <label htmlFor="overview-area">Sign-off area</label>
             <Select
               id="overview-area"
-              label="Area"
+              label="Sign-off area"
               value={area}
               onChange={setArea}
               options={areas}
