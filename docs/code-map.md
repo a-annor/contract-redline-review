@@ -10,6 +10,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 |---|---|---|
 | Select a deal, attach evidence and start a run | `demo_inputs.py`, `main.py`, `uploads.py` | `NewRun.tsx`, `MerchantSearch.tsx` |
 | Read revisions, text and scans | `skills/document_intelligence.py`, `extractors/word.py`, `extractors/docling_reader.py` | `MatterDetails.tsx`, `EvidenceViewer.tsx` |
+| Open PDF citations on the original page and highlight cited text | `main.py`, `pdf_preview.py` | `EvidenceViewer.tsx`, `PdfPagePreview.tsx`, `citations.ts` |
 | Retrieve related clauses and evidence | `skills/retrieve_evidence.py`, `embeddings.py` | |
 | Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx`, `CoverNoteReview.tsx` |
 | Confirm findings or record overrides | `workflow.py`, `document_review.py` | `MatterReview.tsx`, `ReviewDialogs.tsx` |

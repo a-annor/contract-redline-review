@@ -66,8 +66,8 @@ Verity counts the instructions, evidence and response schema locally before gene
 
 ## Review a matter
 
-1. Select **New run**, choose a deal and enter a run title in the popup. Select **Continue**.
-2. Check the linked supporting documents. Drag in files or select **Add files** to attach PDFs, DOCX files, PNGs or JPEGs. Start the review and follow its progress on Home. The app loads deal details, redlines and the cover note from the registry.
+1. Select **New run**, choose a deal and enter a run title. Select **Continue** to upload files or **Use demo documents** to load the supplied redlines, cover note and linked files.
+2. On **Upload documents**, drop or choose one tracked-changes DOCX under **Markup**. You can also attach supporting PDFs, DOCX files, PNGs or JPEGs. Deal details come from the registry. Start the review and follow its progress on Home.
    The queue shows **Processing** while Verity works, **Ready for review** when the assessment is available, and **In progress** once Commercial Counsel opens it for review.
 3. Open the review. Start with material findings and the recommended next step. Inspect each clause's original/proposed text, assessment, conditions and citations.
 4. Open required sources and confirm clause assessments. Overrides require a reason. Each unchanged source document counts once per person. On completion, record the next action and one reason for the matter.
@@ -108,7 +108,7 @@ The supported scope is new similarly structured matters under this contract poli
 npm --prefix frontend run build
 ```
 
-The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. The retrieval test preserved all amendments and 31 checked source locations, reducing serialized assessment inputs by 59% across the pack compared with sending the full extracted evidence.
+The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. The offline retrieval check found all amendments and selected all 56 expected matter-by-rule pairs. PDF passages retain their original page numbers.
 
 Gemma 4 31B through OpenRouter hit the shared provider limit on the synthetic Velora matter, including with the smaller retrieved context.
 
@@ -126,10 +126,12 @@ Generated state and models are under `var/`. Preserve that directory to retain r
 
 ## Current limits
 
-Counsel checks each proposal against the cited source and verifies OCR wording and numbers against the original. The app flags unsupported revisions, unreadable evidence and provider failures. Broader legal accuracy and time savings require further evaluation.
+Verity reads the saved text directly from a clean DOCX. A scanned signed agreement needs local OCR, which can misread a number or miss a qualifier. Verity links back to the original page so counsel can verify the wording and check whether the prior agreement applies to this deal. The markup upload separately requires tracked text edits so Word’s recorded insertions and deletions can establish the proposed changes.
+
+Counsel confirms each assessment against its sources. The app flags unsupported revisions, unreadable evidence and provider failures. Broader legal accuracy and time savings require further evaluation.
 
 Production authentication, external integrations, deployment, revised agreement generation and an additional local decision model are outside v1.
 
-Supporting uploads allow five files of up to 10 MB each and 30 MB total. Saved originals live under `var/uploads/` with their review. Starting a review can send extracted source text to the configured model provider.
+Uploads allow one current markup and up to five supporting files, with a 10 MB limit per file and 30 MB total. Saved originals live under `var/uploads/` with their review. Starting a review can send extracted source text to the configured model provider.
 
 The merchant search selects a deal from the eight supplied matter records, used as a mock deal registry. `data/input-buckets.json` groups supplied files by purpose. The manifest records their file formats.
