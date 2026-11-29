@@ -36,7 +36,7 @@ def summary_context(run: dict) -> dict:
 
 
 def refresh_summary(settings, store, run):
-    # The summary sees the reviewed position, not a fresh unrestricted legal task.
+    # Draft the summary from the reviewed position.
     payload = summary_context(run)
     known = {e['id'] for e in run['evidence']}
     cited = {citation['evidence_id'] for clause in run['clauses'] for citation in clause['assessment']['citations']}

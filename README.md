@@ -34,7 +34,7 @@ Setup creates a project-local `.venv`, installs pinned direct Python dependencie
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-`--warm-models` prepares the Docling PDF/image pipelines and verifies sample extraction. It downloads public layout/OCR models and reports the warm-up time separately from dependency setup. Without the flag, models download during the first extraction. Models, evidence caches and SQLite state live under ignored `var/`; initial setup depends on network and machine speed. A credential-free fresh source snapshot completed setup in **191.96 seconds (3 minutes 12 seconds)** on Python 3.11.11 / Node 24.22.3, including fresh dependency and extraction-model downloads. This measured a source snapshot rather than a git clone; timing is specific to that machine and network.
+`--warm-models` prepares the Docling PDF/image pipelines and verifies sample extraction. It downloads public layout/OCR models and reports the warm-up time separately from dependency setup. Without the flag, models download during the first extraction. Models, evidence caches and SQLite state live under ignored `var/`; initial setup depends on network and machine speed. A credential-free fresh source snapshot completed setup in **191.96 seconds (3 minutes 12 seconds)** on Python 3.11.11 / Node 24.22.3, including fresh dependency and extraction-model downloads. Timing varies by machine and network.
 
 ### Model configuration
 
@@ -46,9 +46,9 @@ OPENROUTER_API_KEY=your_key_here
 LLM_MODEL=openai/gpt-oss-120b:free
 ```
 
-The backend requires an explicitly `:free` OpenRouter model and requests zero-priced providers with automatic fallback disabled. Availability and quota are provider-dependent. A missing key, exhausted quota or failed model call produces an explicit run status; it does not produce a fabricated review. Credentials stay in `.env` or the backend environment, never a `VITE_` variable.
+The backend requires an explicitly `:free` OpenRouter model and requests zero-priced providers with automatic fallback disabled. Availability and quota are provider-dependent. The run status shows missing keys, exhausted quotas and failed model calls. Credentials stay in `.env` or the backend environment, never a `VITE_` variable.
 
-Google is a manual alternative, not an automatic fallback:
+To configure Google as the provider, set these values in `.env`.
 
 ```dotenv
 MODEL_PROVIDER=google
@@ -58,24 +58,24 @@ LLM_MODEL=gemini-4-hydrogen
 
 Verify model access, current pricing/data terms and quotas before using that alternative. Assessment and summary use separate supported reasoning settings (`ASSESSMENT_REASONING=high`, `SUMMARY_REASONING=low` by default). Model calls and provider-specific request details are kept in one module so models can be evaluated without rewriting the workflow. See [.env.example](.env.example).
 
-The supplied exercise uses **4 November 2026** for contractual date reasoning. `CURRENT_DATE` defaults to that assessment date, rather than the computer's current date.
+`CURRENT_DATE` defaults to **4 November 2026**, the exercise’s assessment date.
 
 ## Review a matter
 
 1. Select **New run**, search the supplied deal registry, choose a deal and enter a run title. Inspect the populated deal details, redlines, cover note and documents.
-2. Start review. Home displays actual processing progress. A completed AI run means ready for user review, not ready to sign.
+2. Start the run and follow its progress on Home. When processing finishes, the matter is ready for counsel review.
 3. Open the review. Start with material findings and the recommended next step. Inspect each clause's original/proposed text, assessment, conditions and citations.
 4. Open required sources and explicitly confirm clause assessments. Overrides require a reason and preserve the AI proposal. Each unchanged source document counts once per person across sections; citations still open at the relevant passage.
-5. Complete user review to download Excel or submit exceptions to the named roles. Excel labels pending sign-offs; it does not imply they have been granted.
+5. Complete user review to download Excel or submit exceptions to the named roles. The workbook lists outstanding sign-offs.
 6. Use the simulated General Counsel identity to accept, decline or return its assigned terms. Other playbook roles are simulated through the API; the login screen offers Commercial Counsel and General Counsel. Decisions apply to that version; relevant changes invalidate review/sign-off state. The timeline records user and automated actions.
 
 Original files remain accessible throughout. Scanned evidence is labelled OCR-derived and should be checked against the original image. Missing material evidence prevents clearance even when its absence has been acknowledged.
 
-This is a localhost prototype with **simulated identities**, not employee authentication or production access control. There are no automatic outbound emails or merchant communications.
+The prototype runs locally with simulated identities. Counsel handles external communications.
 
 ## Use other similar files
 
-The demo is an input loader, not an answer lookup. The same engine accepts a JSON manifest for another matter under the configured MSA/playbook. The manifest uses the single-matter shape documented in [dataset conventions](docs/dataset.md); document filenames are relative to `--input-root`.
+The same review engine processes demo records and external JSON manifests under the configured MSA and playbook. The manifest uses the single-matter shape documented in [dataset conventions](docs/dataset.md); document filenames are relative to `--input-root`.
 
 ```bash
 .venv/bin/python -m backend.app.cli extract \
@@ -92,9 +92,9 @@ The demo is an input loader, not an answer lookup. The same engine accepts a JSO
 
 `extract` needs no model key. `review` uses the configured provider. Use `--matter-id` to select a record from an array manifest; `--current-date`, `--baseline`, `--playbook` and `--state-dir` configure the assessment context and local storage. Unknown or unavailable evidence is reported explicitly.
 
-A document may specify `"role": "markup"` or `"role": "supporting"`. Designate historical Word documents as supporting so their revisions do not replace current amendments. For compatibility with the supplied pack, a DOCX without an explicit role is treated as current markup when it contains tracked changes. Multiple conflicting markup versions require review. Unsupported Word revision structures are flagged rather than silently flattened.
+A document may specify `"role": "markup"` or `"role": "supporting"`. Designate historical Word documents as supporting so their revisions do not replace current amendments. For compatibility with the supplied pack, a DOCX without an explicit role is treated as current markup when it contains tracked changes. Multiple conflicting markup versions require review. The extractor flags unsupported Word revision structures.
 
-The supported scope is new similarly structured matters under this contract policy. Unrelated contracts/playbooks need their policy checks and escalation routes reviewed; changing source paths alone does not establish equivalent legal coverage.
+The supported scope is new similarly structured matters under this contract policy. Review policy checks and escalation routes before using a different contract or playbook.
 
 ## Verify and understand the code
 
@@ -103,7 +103,7 @@ The supported scope is new similarly structured matters under this contract poli
 npm --prefix frontend run build
 ```
 
-The default test suite uses synthetic fixtures and mocked model responses; it does not call a live generative model. Unit and regression tests check software behavior. Model-quality evaluation has not been completed; no valid live assessment has been scored.
+The default test suite checks software behaviour using synthetic fixtures and mocked model responses. Live assessment quality is still unverified.
 
 - [Code map](docs/code-map.md): follow one run from input to export.
 - [Future state](docs/discovery/future-state.md) and [design decisions](docs/decisions.md): intended workflow and rationale.
@@ -114,8 +114,8 @@ Generated state and models are under `var/`. Preserve that directory to retain r
 
 ## Current limits
 
-The tool proposes assessments for human review; source validity does not by itself prove semantic support. OCR may misread wording or numbers. Unknown revision formats, unreadable evidence and provider failures remain visible instead of becoming automatic acceptance. The eight synthetic matters support a prototype evaluation, not general legal accuracy or measured business savings.
+Counsel checks each proposal against the cited source and verifies OCR wording and numbers against the original. The app flags unsupported revisions, unreadable evidence and provider failures. Broader legal accuracy and time savings require further evaluation.
 
-Production authentication, external integrations, general upload UI, deployment, revised agreement generation and an additional local decision model are outside v1. See the evaluation report for executed results rather than treating planned functionality as demonstrated performance.
+Production authentication, external integrations, general upload UI, deployment, revised agreement generation and an additional local decision model are outside v1.
 
-The merchant search selects a deal from the eight supplied matter records, used as a mock deal registry. `data/input-buckets.json` labels each supplied file as redlines, deal details, cover note, supporting or other; file format remains a separate field. These are input-organisation labels, not expected assessment answers. `Other` is a document bucket. Upload integration is deferred.
+The merchant search selects a deal from the eight supplied matter records, used as a mock deal registry. `data/input-buckets.json` groups supplied files by purpose. The manifest records their file formats.

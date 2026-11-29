@@ -2,15 +2,15 @@
 
 The tool prepares a cited assessment of the merchant's actual amendments. The user verifies evidence, confirms or overrides recommendations, and escalates exceptions to the roles required by the playbook.
 
-The local prototype implements this direction as a controlled workflow with three skills, not an autonomous agent. The [decision log](../decisions.md) distinguishes accepted design choices from proposals. Live model testing is currently paused: the selected OpenRouter endpoint was unavailable, so end-to-end model quality has not been established. The [as-is process](as-is-process.md) provides the business baseline; the [dataset conventions](../dataset.md), [standard MSA](../../msa_standard.md) and [playbook](../../playbook.md) remain the sources for dataset conventions, contract wording and negotiation rules.
+The prototype runs the three skills in a fixed workflow. The [decision log](../decisions.md) distinguishes accepted design choices from proposals. Live model testing is currently paused: the selected OpenRouter endpoint was unavailable, so end-to-end model quality has not been established. The [as-is process](as-is-process.md) provides the business baseline; the [dataset conventions](../dataset.md), [standard MSA](../../msa_standard.md) and [playbook](../../playbook.md) remain the sources for dataset conventions, contract wording and negotiation rules.
 
 ## 1. New run and inputs
 
-Login offers Jane Doe (Commercial Counsel) or Alex Morgan (General Counsel) using a centred, underlined profile switch below Sign in. The app header shows the selected person and Sign out. Commercial Counsel’s matter filter is ordered Ready for review, In progress, Escalated, Returned, Escalation completed, Negotiated, Signed and Failed. Its three queue counts are Ready for review, In progress and In escalation review. Returned requires amendment and renewed review; Escalation completed means the current named-role decisions are recorded, rather than that the proposed terms are cleared. Detailed processing stages appear in Processing. Archived runs have their own reversible visibility view; archiving preserves terms, status and audit history. Negotiated and Signed require explicit user confirmation after completed review and sign-offs; Signed reviews are read-only. The Review tab ends with the editable Sales update after clause findings and escalations.
+Login offers Jane Doe (Commercial Counsel) or Alex Morgan (General Counsel) using a centred, underlined profile switch below Sign in. The app header shows the selected person and Sign out. Commercial Counsel’s matter filter is ordered Ready for review, In progress, Escalated, Returned, Escalation completed, Negotiated, Signed and Failed. Its three queue counts are Ready for review, In progress and In escalation review. Returned requires amendment and renewed review. Escalation completed means the required decisions are recorded. Counsel still resolves any outstanding blockers before signing. Detailed processing stages appear in Processing. Archived runs have their own reversible visibility view; archiving preserves terms, status and audit history. Negotiated and Signed require explicit user confirmation after completed review and sign-offs; Signed reviews are read-only. The Review tab ends with the editable Sales update after clause findings and escalations.
 
 **New run is a dedicated page** (`#new`). Search by merchant or deal reference and select a supplied deal. The prototype uses `matters.json` as a mock deal registry, then displays its read-only deal details and organised document inputs. A small clickable **From deal registry** note in the review opens the source record; the underlying evidence remains available to the engine. Typing a different search clears the old selection before another review can start. Cover note and tracker entries reference the selected record; attachments keep their original filenames. Explicit demo bucket labels live in `data/input-buckets.json`, separate from file format and review decisions.
 
-Commercial Counsel Home provides **New run** and existing merchant runs, including an **Escalated** filter for current submitted terms awaiting decisions. New run is absent from the detailed matter view. General Counsel Home provides **Needs review, Accepted, Declined and Returned** counts and matching filters, plus an **Overview** button. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it goes to the exact submitted terms. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show returned or declined outcomes before acceptance. Previous terms remain identified. Escalations live within their matter rather than a separate navigation area. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. Internal version identifiers remain in the API and exported audit record rather than human-facing labels. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. Processing status is separate from the contractual next step: a completed AI run means **ready for user review**, not ready to sign.
+Commercial Counsel Home provides **New run** and existing merchant runs, including an **Escalated** filter for current submitted terms awaiting decisions. General Counsel Home provides **Needs review, Accepted, Declined and Returned** counts and matching filters, plus an **Overview** button. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it goes to the exact submitted terms. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show returned or declined outcomes before acceptance. Previous terms remain identified. Open a matter to view its escalations. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. The API and exported audit record include version identifiers. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. After processing completes, counsel reviews the findings.
 
 | Field / section | Initial build | Later integration |
 |---|---|---|
@@ -20,22 +20,22 @@ Commercial Counsel Home provides **New run** and existing merchant runs, includi
 | Redlines | Load tracker entries and the authoritative DOCX markup where supplied. | Upload markup and an optional tracker. |
 | Cover note | Load merchant counsel's note. | Paste text or upload a document. |
 | Supporting documents | Load the matter's referenced files. | Upload and categorise attachments. |
-| Other | Additional files from the selected pack, if any; a document bucket, not a context text box. | Upload other documents. |
+| Other | Additional attached files from the selected pack. | Upload other documents. |
 
-Demo data uses the same extraction and assessment pipeline as external manifests; model unavailability is reported instead of replaced with demo findings. Upload integration is deferred. Input categories organise evidence; they do not establish its authority or override the playbook.
+Demo records and external manifests use the same extraction and assessment pipeline. The run status shows provider failures. File categories organise inputs. The playbook governs evidence authority.
 
 ### Leadership overview
 
-General Counsel opens **Overview** where Commercial Counsel sees **New run**. The personal worklist contains assigned current requests and that person’s recorded decisions; the Overview provides a read-only portfolio view. Four overall KPIs lead the dashboard: Total matters, Waiting decisions, Failed reviews and Average turnaround. Weekly workload and amendment-classification lines follow; there is no separate Workload heading or Turnaround section.
+General Counsel opens **Overview** where Commercial Counsel sees **New run**. The personal worklist contains assigned current requests and that person’s recorded decisions; the Overview provides a read-only portfolio view. Four overall KPIs lead the dashboard: Total matters, Waiting decisions, Failed reviews and Average turnaround. Weekly workload and amendment-classification charts follow.
 
 | Section | Information and calculation |
 |---|---|
 | Workload | Four overall KPIs, a vertical status-count chart ordered Ready for review, In progress, Escalated, Returned, Escalation completed, Negotiated, Signed, then Failed, and weekly workload lines. Each matter counts once per week for each activity: creation, completed user review and signature. |
 | Escalation decisions | A bar chart shows Needs review, Accepted, Declined and Returned for current submitted terms, once per clause and required role. The Waiting decisions KPI uses the same Needs review count. Exclude stale packets and archived matters; filter by the exact owner role. Like current matter status, these counts remain visible regardless of the selected historical period. Personal decision lists remain on Home. |
-| Amendment classifications | Weekly lines for the playbook’s four classifications: Within standard, Within fallback, Outside playbook and Non-negotiable. Count each matter/clause once under its initial classification at its first dated prepared review. Later overrides do not rewrite history. Missing or conflicting classification snapshots are omitted and reported in the API. |
+| Amendment classifications | Weekly lines for the playbook’s four classifications: Within standard, Within fallback, Outside playbook and Non-negotiable. Count each matter/clause once under its initial classification at its first dated prepared review. Missing or conflicting classification snapshots are omitted and reported in the API. |
 | Turnaround | One **Average turnaround** KPI: arithmetic mean of run creation to first completed user review. Show the elapsed time, or `-` when no completed sample exists. The API retains sample counts and excludes invalid timestamps. |
 
-Area options match the playbook’s escalation roles: Head of Commercial Legal, General Counsel, Credit Risk, Finance (Pricing), Head of Privacy and Head of Information Security, plus All areas. Role filters apply to source-linked clause routes; decision counts include only the selected owner. Routine matters without an escalation route remain in All areas. Period controls recorded trends and turnaround; it does not hide older decisions still waiting. Archived work remains in historical activity but leaves the current workload. Trend charts use UTC Monday-to-Sunday weeks and expose exact values through pointer or keyboard selection. Period boundaries may contain partial weeks; only events inside the selected period count. There are no expandable count tables. No time savings, financial exposure or staffing capacity is inferred from these records.
+Area options match the playbook’s escalation roles: Head of Commercial Legal, General Counsel, Credit Risk, Finance (Pricing), Head of Privacy and Head of Information Security, plus All areas. Role filters apply to source-linked clause routes; decision counts include only the selected owner. Routine matters without an escalation route remain in All areas. The period filter applies to historical trends and turnaround. The worklist includes all pending decisions. Archived work remains in historical activity but leaves the current workload. Trend charts use UTC Monday-to-Sunday weeks and expose exact values through pointer or keyboard selection. Period boundaries may contain partial weeks; only events inside the selected period count.
 
 ## 2. Future-state workflow
 
@@ -87,7 +87,7 @@ The business workflow above is implemented by the three skills and application c
 
 ## 3. Skill architecture and model use
 
-Use one controlled workflow with three reusable skills. A skill is a module with a defined input, output and responsibility; it is not a separate autonomous agent or necessarily a single model call. Code controls the execution order, failures and retries.
+The workflow calls three reusable skills in order. Each has a defined input, output and responsibility. The pipeline handles failures and retries.
 
 The implementation lives in `backend/app/skills/`. Each skill has a named folder with `SKILL.md` (YAML name/description and Markdown instructions), plus a Python module with typed inputs/outputs and a callable entry point independent of the UI and run database. The assessment and summary modules load their model instructions from those files; document intelligence runs deterministic parsers and OCR. Supporting components remain ordinary functions.
 
@@ -135,22 +135,22 @@ The accepted starting provider is OpenRouter free inference through one shared P
 | Task | Implementation / selected configuration | When it runs |
 |---|---|---|
 | Revision extraction and document evidence | Python and Docling/OCR; no generative model API | Once per input version; reuse unchanged extracted evidence. |
-| Contractual assessment | Configured OpenRouter free endpoint; request higher reasoning effort where supported | After evidence assembly; rerun when substantive inputs or policy change, not merely on page refresh. |
-| Sales summary | The same configured endpoint; request lower supported reasoning effort and a concise output contract | After validation/routing and when reviewed decisions change. This is a lighter configuration, not a claim that a separate cheaper model has been selected. |
+| Contractual assessment | Configured OpenRouter free endpoint; request higher reasoning effort where supported | Run after evidence assembly and when substantive inputs or policy change. |
+| Sales summary | The same configured endpoint; request lower supported reasoning effort and a concise output contract | Run after validation and routing, and when reviewed decisions change. |
 | Exact checks and workflow controls | Python; no model API | During validation, overrides, review completion, escalation and export. |
 | Optional semantic checker | Explore local Kev on narrowly scoped claim/passage support questions | Evaluation experiment only. Not required in the initial workflow and cannot skip amendments, grant clearance or replace the full assessment. |
 
-**Simple model configuration:** keep one model name in configuration and API calls in one shared Python module. Assessment and summary use their own prompts and appropriate supported reasoning settings. Changing provider may require updating that module, rather than changing the evidence or review workflow. Record the model/settings used and rerun evaluation when switching. No adapter framework is needed.
+**Simple model configuration:** keep one model name in configuration and API calls in one shared Python module. Assessment and summary use their own prompts and appropriate supported reasoning settings. Update the shared connection when changing providers. Record the model/settings used and rerun evaluation when switching.
 
-Google remains a manually configured alternative, not an automatic fallback. Changing provider or endpoint requires explicit selection and renewed evaluation; it does not establish equivalent output quality or supported settings.
+Select providers and endpoints in configuration. Verify supported settings and evaluate output quality after a change.
 
 ### Model selection and efficiency
 
 Reuse extracted evidence and saved assessments when inputs are unchanged. Refresh the summary independently after user decisions change, use supported task-appropriate reasoning settings and bound correction attempts. Track calls, tokens, latency and reported cost per run to compare quality and efficiency. Handle rate limits and unavailable endpoints with a visible status and retry action; do not fabricate a review or silently select another model.
 
-Resume live evaluation only after selecting and verifying an available endpoint. Confirm structured-output support, quota and provider data terms during setup. A successful connection alone does not validate contractual assessment or citation quality.
+Resume live evaluation only after selecting and verifying an available endpoint. Confirm structured-output support, quota and provider data terms during setup. Evaluate contract findings and citation quality against source material.
 
-[Kev](https://github.com/jaredpalmer/kev) remains an optional local experiment for narrow citation-support checks, not a selected dependency or replacement for the generative model.
+[Kev](https://github.com/jaredpalmer/kev) is a proposed local experiment for citation-support checks.
 
 ## 4. What happens and how
 
@@ -168,10 +168,10 @@ Resume live evaluation only after selecting and verifying an available endpoint.
 | User review | Verify evidence and decide the position. | Show material issues first and group routine edits while retaining explicit clause confirmation. Citation clicks open source passages and record evidence views; overrides require reasons and preserve the AI proposal. |
 | Complete review | Enforce the review tracker. | Backend submission and export functions check required source-document openings and clause confirmations against the current version. Each unchanged document counts once per person across sections. Missing material evidence requires an explicit disposition and owner and prevents clearance. |
 | Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show who to escalate to, exact terms, reason and policy/evidence citations. Freeze the submitted version; simulated named-role users approve, decline or return it. Support joint sign-offs where required. Prevent self-approval and hard-line waivers. |
-| Update and export | Keep outputs aligned with human decisions. | Recompute the position after overrides and escalation outcomes. Changed terms invalidate affected review/sign-off state. Preserve user-edited summary text and flag it for reconciliation rather than silently overwriting it. Excel is available after user review, including pending escalations. |
+| Update and export | Keep outputs aligned with human decisions. | Recompute the position after overrides and escalation outcomes. Changed terms invalidate affected review/sign-off state. Keep user edits and mark the summary for review. Excel is available after user review, including pending escalations. |
 | Record history | Explain what happened during the run. | Persist user actions (views, confirmations, overrides, submissions and decisions) and automated events (extraction, model/version, validation, retries, duration and cost where available), linked by run ID. Show a readable timeline; do not store private model reasoning. |
 
-The escalation matrix and clause-specific routes are in the [playbook](../../playbook.md#approval-matrix). They define contractual authority, not application access permissions. Demo identities simulate those roles; production authentication and access control are outside the initial build.
+The escalation matrix and clause-specific routes are in the [playbook](../../playbook.md#approval-matrix). They define who can decide each contract exception. Demo identities simulate those roles; production authentication and access control are outside the initial build.
 
 ## 5. Final outputs
 
@@ -188,7 +188,7 @@ The escalation matrix and clause-specific routes are in the [playbook](../../pla
 | Reviewed Excel | Matter summary, clause assessments, cross-document findings, source filenames/locators/excerpts and escalation status. It remains understandable outside the application and labels pending sign-offs. |
 | Run history | User and automated events with actor, action, timestamp, reason where relevant and affected version. |
 
-Original sources remain accessible before review completion. The completion gate applies to reviewed Excel export and escalation submission. Approval of one exception does not clear unrelated blockers or imply the entire matter is ready to sign. External communication remains a user action.
+Original sources remain accessible before review completion. The completion gate applies to reviewed Excel export and escalation submission. Approval resolves the submitted exception. Counsel must resolve any remaining blockers before signing. External communication remains a user action.
 
 ## 6. Proposed technical stack
 
@@ -216,8 +216,8 @@ Original sources remain accessible before review completion. The completion gate
 | Identifying required approvals | Medium | Medium | Identify named escalation roles from the playbook and prepare exact terms, rationale and evidence for sign-off. |
 | Preparing Sales updates | Low | Low | Draft an editable 3–5 sentence summary reflecting reviewed decisions, blockers and next steps. |
 
-Risk and time ratings are carried from the [as-is assessment](as-is-process.md#4-pain-point-assessment). They are qualitative. These are intended improvements, not measured savings or demonstrated risk reductions.
+Risk and time ratings are carried from the [as-is assessment](as-is-process.md#4-pain-point-assessment). The ratings are qualitative.
 
 ### Document-opening tracker
 
-Count each unchanged source document once per person within a run, reusing that opening across clauses and sections. The header shows opened documents out of all listed source documents, including while assessment is unavailable. Each clause shows opened documents out of its required sources; the completion controls use those required sources. Opening a document does not confirm its assessments. Citation links still scroll to the selected passage in its extracted context, and original files remain available without mandatory downloads. Passage-view history records only the actual citation clicked; document coverage does not invent passage views. Changing a document invalidates its opening, and one reviewer’s openings do not count for another reviewer.
+Count each unchanged source document once per person within a run, reusing that opening across clauses and sections. The header shows opened documents out of all listed source documents, including while assessment is unavailable. Each clause shows opened documents out of its required sources; the completion controls use those required sources. Counsel confirms each assessment separately. Citation links still scroll to the selected passage in its extracted context, and original files remain available without mandatory downloads. History records which citation each reviewer opened. The tracker counts openings per reviewer and resets the count for changed documents.

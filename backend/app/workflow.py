@@ -102,7 +102,7 @@ def next_step(run):
     if not run['clauses'] or run['status'] != 'ready':
         return None
     actions = [effective_action(run, c) for c in run['clauses']]
-    # Reviewing a missing source does not make its underlying facts known.
+    # Keep material gaps open until supporting evidence is available.
     material_gaps = any(i['blocking'] for i in run['issues'])
     uncertain = any(c['assessment']['uncertainty'] or c['assessment']['classification'] is None for c in run['clauses'])
     if 'escalate' in actions:

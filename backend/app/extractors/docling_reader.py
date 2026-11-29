@@ -84,7 +84,7 @@ def extract_pages(path: Path, cache_dir: Path, *, force_ocr: bool = False) -> di
                 "label": label,
                 "bbox": bbox.model_dump(mode="json") if bbox is not None else None,
             })
-    # Explicit empty page entries expose extraction gaps rather than omitting them.
+    # Keep empty pages so the caller can flag extraction gaps.
     for page_no in getattr(document, "pages", {}):
         by_page.setdefault(int(page_no), [])
     if not by_page:

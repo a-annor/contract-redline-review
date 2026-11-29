@@ -11,7 +11,7 @@ export function MarkdownPassage({
   text: string;
   quote?: string;
 }) {
-  // Headings and emphasis are formatting rather than part of the rendered quote.
+  // Strip heading and emphasis markers when matching the quote.
   const phrase = quote
     ?.replace(/^#{1,6}\s+/gm, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")

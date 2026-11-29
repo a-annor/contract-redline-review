@@ -131,8 +131,7 @@ export function SalesSummary({
           )}
         </div>
         <p className="source-note">
-          An exported review may contain pending escalations. It does not imply
-          approval or readiness to sign.
+          The exported workbook lists any pending escalations.
         </p>
       </div>
       {confirmRefresh && (

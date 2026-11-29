@@ -188,8 +188,7 @@ export function ClauseDetail({
             <div className="assessment-row-value">
               <p className="clause-text">{result.counter_language}</p>
               <small className="source-note">
-                Proposed wording for counsel review; not a quotation unless
-                identified in the cited source.
+                Draft for counsel review.
               </small>
             </div>
           </div>

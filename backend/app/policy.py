@@ -86,7 +86,7 @@ def effective_volume(matter: dict, output: AssessmentOutput, evidence: dict | No
         no_form = False
     if no_form:
         return _number(matter['deal'].get('estimated_annual_volume_eur'))
-    # A known or possible Order Form requires cited committed volume, not a Sales forecast.
+    # Use cited committed volume when an Order Form exists or may exist.
     fact = next((f for f in output.facts if f.name == 'committed_annual_volume_eur'), None)
     if fact and fact.citations and evidence is not None:
         amount = _number(fact.value)

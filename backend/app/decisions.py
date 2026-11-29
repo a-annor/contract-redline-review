@@ -46,8 +46,7 @@ def build_decisions(records: list[dict], store: Store, actor_id: str) -> dict:
                 current = active_packet and relevant and not run.get('archived', False)
                 value = request['decisions'].get(role)
                 if value:
-                    # Another person with the same role does not make this the
-                    # selected actor's recorded decision or an actionable request.
+                    # The personal worklist shows decisions made by the selected actor.
                     if value.get('actor_id') != actor_id or value.get('decision') not in DECISION_STATUSES:
                         continue
                     status = DECISION_STATUSES[value['decision']]

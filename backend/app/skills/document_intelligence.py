@@ -182,8 +182,7 @@ def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path) -> Ex
                 if groups and is_markup:
                     authoritative_word_found = True
                 for clause, paragraphs in (groups.items() if is_markup else []):
-                    # A changed clause label can affect cross-references. Keep it
-                    # in both views rather than normalising the difference away.
+                    # Keep changed clause labels visible because cross-references may depend on them.
                     label_changed = any(
                         CLAUSE.match(p["original_text"]) and CLAUSE.match(p["proposed_text"])
                         and CLAUSE.match(p["original_text"]).group(1) != CLAUSE.match(p["proposed_text"]).group(1)

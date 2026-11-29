@@ -52,7 +52,7 @@ def period_start(period: str, today: date) -> date | None:
 
 
 def assessment_roles(assessment: dict, catalog: dict) -> set[str]:
-    """Combine source topic owners and explicit specialists; CC is not a destination."""
+    """Combine topic owners and required specialists for escalation."""
     roles = set(assessment.get('approval_roles', []))
     for ref in assessment.get('policy_refs', []):
         roles.update(catalog['escalation_routes'].get(ref, []))
@@ -233,8 +233,7 @@ def build_overview(
             'failed': status_counts['failed'],
         },
         'status_counts': status_counts,
-        # Like current matter status, this describes active submitted terms,
-        # not a historical decision total restricted to the selected period.
+        # Count active submitted terms across all dates.
         'decision_counts': decision_counts,
         'filters': {'area': area, 'period': period, 'areas': AREAS, 'as_of': today.isoformat()},
         'weekly_counts': [

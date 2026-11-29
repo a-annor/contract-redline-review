@@ -17,7 +17,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | Export the reviewed workbook | `export.py`, `main.py` | `MatterReview.tsx` |
 | Show queues and portfolio metrics | `main.py`, `overview.py` | `RunList.tsx`, `Overview.tsx` |
 
-`pipeline.py` coordinates the three skills in `skills/`. Each skill has a typed Python callable and a named folder containing `SKILL.md`. The two model-backed skills load only their selected Markdown instructions, leaving YAML metadata out of model requests. Provider requests live in `model_client.py`. `main.py` runs processing in a local worker thread. `cli.py` uses the same engine for external manifests.
+`pipeline.py` coordinates the three skills in `skills/`. Each skill has a typed Python callable and a named folder containing `SKILL.md`. Each model call uses the Markdown instructions for the selected skill. Provider requests live in `model_client.py`. `main.py` runs processing in a local worker thread. `cli.py` uses the same engine for external manifests.
 
 ## Shared files
 
