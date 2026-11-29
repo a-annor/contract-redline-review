@@ -10,13 +10,15 @@ Treat **4 November 2026** as "today" for any date reasoning (for example, whethe
 
 ## Contents
 
-```
-matters.json        8 negotiation matters (schema below)
-msa_standard.md     Halden Standard Terms v7.2, the unmodified baseline every markup is made against
-playbook.md         Negotiation positions for 15 clause areas, general rules G1–G9, approval matrix
-data/               20 supporting files referenced by the matters
-README.md           This file
-```
+| File | Contents |
+|---|---|
+| [matters.json](../matters.json) | 8 negotiation matters; schema below |
+| [msa_standard.md](../msa_standard.md) | Halden Standard Terms v7.2, the baseline for every markup |
+| [playbook.md](../playbook.md) | 15 clause areas, general rules G1–G9 and the approval matrix |
+| [data/](../data/) | 20 files referenced by the matters |
+| [Dataset conventions](dataset.md) | This document, adapted from the supplied dataset README |
+
+For measured file sizes, page counts, format ranges and matter coverage, see the [discovery inventory](discovery/data-inventory.md).
 
 ## matters.json schema
 
