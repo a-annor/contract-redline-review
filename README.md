@@ -22,7 +22,7 @@ Requirements: **Python 3.11+**, **Node.js 24 LTS** with npm, and internet access
 
 ```bash
 ./scripts/setup.sh --warm-models
-# Add your selected provider key to .env using your editor.
+# Add your Google AI Studio key to .env using your editor.
 ./scripts/start.sh
 ```
 
@@ -41,26 +41,16 @@ REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 Google AI Studio uses Gemma 4 31B for clause assessment and Gemma 4 26B A4B for the deal summary. Add the key to your local `.env`.
 
 ```dotenv
-MODEL_PROVIDER=google
-LLM_MODEL=gemma-4-31b-it
 GEMINI_API_KEY=your_key_here
 ```
 
 Use a [Google AI Studio API key](https://aistudio.google.com/api-keys) from a free-tier project and check its [active rate limits](https://aistudio.google.com/rate-limit). Google lists [Gemma 4 input and output as free](https://aistudio.google.com/docs/pricing#gemma-4). Verity validates the reply locally and uses thinking for assessments by default. Keep credentials in `.env` or the backend environment.
 
-To use the same Gemma 4 31B model through OpenRouter, change these values in `.env` and use **Retry review**.
+Each model task allows up to three calls for temporary failures, with one correction for an invalid response. Verity respects Google’s retry timing. Use **Retry review** once the service is available. See [.env.example](.env.example) to change either Google model.
 
-```dotenv
-MODEL_PROVIDER=openrouter
-LLM_MODEL=google/gemma-4-31b-it:free
-OPENROUTER_API_KEY=your_key_here
-```
+The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
 
-Verity requires an explicitly `:free` OpenRouter model and requests zero-priced providers. Each model task allows up to three calls for temporary failures, with one correction for an invalid response. Verity respects provider retry times. See [.env.example](.env.example).
-
-Set `SUMMARY_MODEL` to override the deal summary model for the selected provider. The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
-
-Verity counts the instructions, evidence and response schema locally before generation. Set `ASSESSMENT_INPUT_TOKEN_BUDGET` to split oversized reviews into groups of related clauses. Set `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` to pace requests and retries for the assessment model in this process. Use the allowance shown for your project in AI Studio. The provider can also count requests from other apps or processes. Verity logs reported quota categories and validates the complete review before making it available.
+For projects with tight quotas, two optional settings control how Verity sends assessment requests. `ASSESSMENT_INPUT_TOKEN_BUDGET` limits the size of one request by grouping related clauses. `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` sets a local per-minute limit, so Verity can wait between requests or retries. Use your project’s allowance in AI Studio when setting either value.
 
 `CURRENT_DATE` defaults to **4 November 2026**, the exercise’s assessment date.
 
@@ -108,13 +98,11 @@ The supported scope is new similarly structured matters under this contract poli
 npm --prefix frontend run build
 ```
 
-The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. The offline retrieval check found all amendments and selected all 56 expected matter-by-rule pairs. PDF passages retain their original page numbers.
-
-Gemma 4 31B through OpenRouter hit the shared provider limit on the synthetic Velora matter, including with the smaller retrieved context.
+The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. PDF passages retain their original page numbers.
 
 Direct Google AI Studio returned a draft assessment for Velora using 15,017 input tokens. Validation flagged policy citations and role codes. The correction and later attempts were limited by Google’s input-token quota and service availability. The extracted amendments and evidence remain available for retry.
 
-After switching to passage IDs, Velora’s direct Google attempt stopped on 503 and 429 responses, and OpenRouter rate-limited the fallback. Neither returned a new assessment. The separate lighter-model check was also blocked by the providers. Local tests verify that selected passages are copied exactly and unknown IDs are rejected.
+After switching to passage IDs, Velora’s next Google AI Studio attempt stopped on 503 and 429 responses. The separate lighter-model check was also blocked by service availability. Local tests verify that selected passages are copied exactly and unknown IDs are rejected.
 
 - [Code map](docs/code-map.md): follow one run from input to export.
 - [Future state](docs/discovery/future-state.md) and [design decisions](docs/decisions.md): intended workflow and rationale.

@@ -127,7 +127,7 @@ Solid arrows show the workflow order. Dotted arrows show the two skills using th
 
 ### Model connection and task settings
 
-Gemma 4 31B uses Google AI Studio by default. OpenRouter is a manual fallback for the same model. Both routes include the schema in the prompt and validate the reply in Python. See the [README](../../README.md) for setup and test results.
+Both model tasks use Google AI Studio. Gemma receives the schema in the prompt, and Python validates the reply. See the [README](../../README.md) for setup and test results.
 
 | Task | Implementation / selected configuration | When it runs |
 |---|---|---|
@@ -139,7 +139,7 @@ Gemma 4 31B uses Google AI Studio by default. OpenRouter is a manual fallback fo
 
 **Simple model configuration:** keep the model names in configuration and API calls in one shared Python module. Each task uses its own prompt and reasoning settings. Record model usage and rerun evaluation when switching models.
 
-Select providers and endpoints in configuration. Verify supported settings and evaluate output quality after a change.
+Select model names in configuration. Verify supported settings and evaluate output quality after a change.
 
 ### Model selection and efficiency
 
