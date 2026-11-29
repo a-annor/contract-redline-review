@@ -326,6 +326,25 @@ def test_summary_shares_retry_budget_and_retains_successful_assessment(review, m
     assert run['status'] == 'ready' and run['clauses'] and run['summary']['stale']
 
 
+def test_summary_correction_names_the_required_fields(review, monkeypatch):
+    settings, store, run_id, valid, _ = review
+    feedback = []
+
+    def respond(*args, task, payload, **kwargs):
+        if task == 'assessment':
+            return valid, trace(task)
+        feedback.append(payload.get('validation_feedback'))
+        if len(feedback) == 1:
+            return {'summary': summary()['text']}, trace(task)
+        return summary(), trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    pipeline.process_run(settings, store, run_id)
+    assert len(feedback) == 2 and feedback[0] is None
+    assert 'text as a string' in feedback[1] and 'evidence_ids as a list' in feedback[1]
+    assert store.get(run_id)['summary']['text'] == summary()['text']
+
+
 def test_two_temporary_retries_back_off_and_stop_at_three_calls(review, monkeypatch):
     settings, store, run_id, _, _ = review
     calls, delays = [], []

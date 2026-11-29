@@ -251,7 +251,7 @@ def generate(settings: Settings, *, instructions: str, payload: dict, schema: di
             exc.request_metrics = request_metrics
             raise
         if isinstance(exc, json.JSONDecodeError):
-            error = ModelError('The model returned malformed JSON.', 'review_required')
+            error = ModelError('The model returned malformed JSON. Return one complete JSON object.', 'review_required')
         elif isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)):
             error = ModelError('The model service could not be reached. Check connectivity and retry.', retry_delay=1.0)
         elif isinstance(code, int) and code >= 400:
