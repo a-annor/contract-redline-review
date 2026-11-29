@@ -143,7 +143,7 @@ Select model names in configuration. Verify supported settings and evaluate outp
 
 ### Model selection and efficiency
 
-Reuse extracted evidence, embeddings and saved assessments. Each model task allows up to three calls for temporary failures. The main assessment can use one call to correct an invalid response. Back off on temporary failures and respect provider retry times. Longer waits leave the run available for a later retry. Track calls, tokens and latency.
+Reuse extracted evidence, embeddings and saved assessments. Each model task allows up to three calls for temporary failures. The main assessment and summary can each use one call to correct an invalid response. Back off on temporary failures and respect provider retry times. Longer waits leave the run available for a later retry. Track calls, tokens and latency.
 
 Confirm structured-output support, quota and provider data terms during setup. Evaluate contract findings and citation quality against source material.
 
