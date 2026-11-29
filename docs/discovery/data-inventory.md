@@ -1,6 +1,6 @@
 # Dataset inventory
 
-The inventory script measures every file referenced by the supplied manifest. It can also inspect a single external matter or an array of matters; it does not use merchant names, expected answers, OCR or an LLM.
+The inventory script measures files referenced in a manifest. It accepts one matter or a list of matters.
 
 ```bash
 .venv/bin/python scripts/inventory.py \
@@ -9,35 +9,45 @@ The inventory script measures every file referenced by the supplied manifest. It
   --output-dir var/inventory
 ```
 
-The default output directory is ignored by Git. `inventory.json` contains corpus totals and per-file details; `inventory.csv` contains one row per distinct referenced filename, retaining all referencing matter/document IDs. Repeated references to the same filename count once in file totals. Missing and unreadable files are reported explicitly and produce a nonzero exit status. The script leaves originals unchanged.
+The JSON report lists totals, metrics per matter and one entry per filename with its linked matter and document IDs. Missing or unreadable files appear in the report and cause a nonzero exit status.
 
-## Measured supplied corpus
+## What a review uses
 
-Generated from the complete supplied manifest on 29 November 2026. These are properties of this exercise, not estimates for a wider legal workload.
+| Input | Format | Use in the workflow |
+|---|---|---|
+| Deal details | Structured JSON fields for merchant, deal and counsel | Prefill the matter and supply context such as region and risk tier. |
+| Cover note | Free text in the matter record | Capture merchant counsel’s explanation of the proposed changes. |
+| Amendment tracker | List of clause references and original and proposed wording in JSON | Reconcile tracker entries with Word revisions when a markup is available. |
+| Markup and supporting evidence | Word, PDFs and screenshots | Extract tracked changes from Word. Read embedded PDF text and apply OCR to scans and screenshots. |
+| Shared references | Standard MSA and negotiation playbook in Markdown | Provide the baseline wording, fallbacks and approval rules. |
+
+## Supplied dataset
+
+Measured on 29 November 2026 using the full supplied manifest.
 
 | Measure | Observed |
 |---|---|
-| Matters / tracker redlines | 8 / 48; one matter has no files |
+| Matter records | 8 cover notes and 48 tracker entries across 8 matters |
+| Attachments per matter | 0–3. One matter has zero, one has two and six have three. |
 | Referenced filenames | 20; all readable |
-| Declared formats | 7 DOCX, 7 text PDFs, 1 scanned PDF, 5 images |
-| Total / smallest / largest file | 1,198,835 / 2,392 / 850,119 bytes |
-| PDF pages | 28 across 8 PDFs; 1–11 pages per file |
-| Native PDF text | 20 pages have extractable text; 8 have none |
+| Total attachment size | 1.14 MiB across the pack. Up to 840 KiB per matter. |
+| Word markups | 7 DOCX files, 7.3–7.5 KiB each |
+| PDFs | 8 files, 2.3–830.2 KiB and 1–11 pages per file |
+| PDF text coverage | 28 pages. Twenty have embedded text and eight are in one scan. |
+| Screenshots | 5 PNGs, 43.1–57.7 KiB each |
 | Image dimensions | Width 1,100 px; height 640–720 px |
 | Main-document Word revisions | 55 insertion elements, 51 deletion elements; 42 changed paragraphs |
 | Word saved-page metadata | Absent in all seven DOCX files |
 
-Revision elements and changed paragraphs are different measures. The 42 changed Word paragraphs plus seven tracker-only entries in the matter without files give 49 review items in this supplied pack. The engine still reconciles each actual markup with its tracker; the inventory does not assess legal meaning or establish amendment completeness for another corpus. Saved Word page metadata, when present, is not a rendered page count. Native-text presence does not prove useful extraction or OCR accuracy.
+The 42 changed Word paragraphs and seven tracker entries from the matter with no attachments give 49 review items. The report counts Word revisions in the document XML and reads saved page counts where available. PDF text coverage comes from the embedded text layer.
 
 ## Selected source observations
-
-These examples were inspected to inform the workflow. They are deliberately selected cases, not a statistically representative sample or evidence of their prevalence elsewhere. For a larger corpus, use the generated format, length, revision and failure metrics to choose cases for closer review, and record why each was selected.
 
 | Observed example | Implication for the approach |
 |---|---|
 | Kestrel’s markup contains a clause 8.1 amendment absent from its tracker. | Parse tracked changes before assessment and surface reconciliation differences. |
-| Quillstone’s signed agreement has no native PDF text; the side letter is on page 8. | Use OCR, retain page references and let counsel inspect the signed original beside extracted text. |
-| Northmere’s initialled Order Form distinguishes committed volume from the larger forecast. | Preserve the source label attached to a numeric value; a nearby forecast is not eligibility evidence. |
-| The pack includes informal screenshots, a long merchant DPA and one matter without attachments. | Distinguish source authority from file format, retain cross-document context and treat a legitimate empty file list differently from missing references. |
+| Quillstone’s signed agreement is a scan, with a side letter on page 8. | Use OCR and preserve page links so counsel can check the original. |
+| Northmere’s initialled Order Form lists committed volume and a higher forecast. | Use the labelled commitment when checking volume eligibility. |
+| The pack includes informal screenshots, a merchant DPA and one matter without attachments. | Check source authority, retain related terms and flag missing referenced files. |
 
-Full-corpus measurements should be regenerated from the script when inputs change. Wider claims about frequency, time saved or risk reduction need a separately defined corpus and evaluation. [Dataset conventions](../dataset.md) govern source authority; the [playbook](../../playbook.md) governs negotiation positions.
+Rerun the inventory when the manifest or source files change. See the [dataset conventions](../dataset.md) and [playbook](../../playbook.md) for review rules.

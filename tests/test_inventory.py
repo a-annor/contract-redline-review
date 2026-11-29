@@ -1,5 +1,4 @@
-"""Inventory measures source properties without inference or modifying documents."""
-import csv
+"""Tests for inventory counts, file handling and JSON output."""
 import json
 from pathlib import Path
 from zipfile import ZipFile
@@ -7,7 +6,7 @@ from zipfile import ZipFile
 from PIL import Image
 import pytest
 
-from scripts.inventory import inspect_file, inventory, write_reports
+from scripts.inventory import inspect_file, inventory, write_report
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,6 +18,8 @@ def test_supplied_corpus_totals_are_reproducible():
     assert metrics['document_references'] == metrics['distinct_filenames'] == 20
     assert metrics['statuses'] == {'readable': 20}
     assert metrics['formats'] == {'docx': 7, 'pdf': 8, 'image': 5}
+    assert metrics['matters_with_cover_notes'] == 8
+    assert metrics['bundle_file_range'] == {'min': 0, 'max': 3}
     assert metrics['file_bytes'] == {'total': 1_198_835, 'min': 2392, 'max': 850119}
     assert metrics['pdf_pages'] == 28
     assert metrics['pdf_native_text_pages'] == 20
@@ -49,11 +50,18 @@ def test_external_manifest_shared_reference_and_explicit_failures(tmp_path):
     assert image['document_ids'] == ['picture-one', 'picture-two']
     assert (image['image_width'], image['image_height']) == (37, 19)
     assert missing['error'] and bad['error']
+    assert report['summary']['file_bytes_by_format'] == {
+        'image': {'min': image['bytes'], 'max': image['bytes']},
+    }
+    first, second = report['bundles']
+    assert first['statuses'] == {'readable': 1, 'missing': 1, 'unreadable': 1}
+    assert first['known_bytes'] == image['bytes'] + bad['bytes']
+    assert second['known_bytes'] == image['bytes']
+    assert first['image_files'] == second['image_files'] == 1
     output = tmp_path / 'report'
-    write_reports(report, output)
+    write_report(report, output)
     assert json.loads((output / 'inventory.json').read_text()) == report
-    with (output / 'inventory.csv').open() as handle:
-        assert len(list(csv.DictReader(handle))) == 3
+    assert sorted(path.name for path in output.iterdir()) == ['inventory.json']
 
 
 def test_single_record_no_files_and_path_escape_are_explicit(tmp_path):
@@ -62,7 +70,7 @@ def test_single_record_no_files_and_path_escape_are_explicit(tmp_path):
     report = inventory(manifest, tmp_path)
     assert report['summary']['matters'] == report['summary']['matters_without_documents'] == 1
     assert report['summary']['file_bytes'] == {'total': 0, 'min': None, 'max': None}
-    write_reports(report, tmp_path / 'empty')
+    write_report(report, tmp_path / 'empty')
     manifest.write_text(json.dumps({'matter_id': 'NEW-ESCAPE', 'documents': [
         {'filename': '../outside.pdf', 'document_id': 'escape', 'type': 'pdf'}]}))
     assert inventory(manifest, tmp_path)['files'][0]['status'] == 'unreadable'

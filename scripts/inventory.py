@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Measure manifest-referenced sources without OCR, inference or source modification."""
+"""Report document counts, formats and file metrics for a matter manifest."""
 from __future__ import annotations
 
 import argparse
 from collections import Counter
-import csv
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -22,7 +21,7 @@ IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff', '.bmp'}
 
 
 def inspect_file(path: Path) -> dict:
-    """Read file characteristics; native text availability is not OCR accuracy."""
+    """Read PDF page counts, image dimensions or Word revision metadata."""
     suffix = path.suffix.lower()
     if suffix == '.pdf':
         with pypdfium2.PdfDocument(path) as document:
@@ -67,6 +66,22 @@ def value_range(values: list[int]) -> dict:
     return {'min': min(values) if values else None, 'max': max(values) if values else None}
 
 
+def bundle_metrics(matter: dict, sources: dict) -> dict:
+    filenames = dict.fromkeys(document['filename'] for document in matter.get('documents', []))
+    files = [sources[name] for name in filenames]
+    return {
+        'matter_id': matter.get('matter_id', ''),
+        'cover_note_present': bool((matter.get('cover_note') or '').strip()),
+        'tracker_redlines': len(matter.get('redlines', [])),
+        'distinct_filenames': len(files),
+        'statuses': dict(Counter(file['status'] for file in files)),
+        'known_bytes': sum(file.get('bytes', 0) for file in files),
+        'pdf_pages': sum(file.get('pdf_pages', 0) for file in files),
+        'pdf_pages_without_native_text': sum(file.get('pdf_pages_without_native_text', 0) for file in files),
+        'image_files': sum(file.get('format') == 'image' for file in files),
+    }
+
+
 def inventory(manifest: Path, input_root: Path) -> dict:
     raw = json.loads(manifest.read_text())
     matters = raw if isinstance(raw, list) else [raw]
@@ -103,23 +118,32 @@ def inventory(manifest: Path, input_root: Path) -> dict:
             entry.update(status='unreadable', error=f'{type(exc).__name__}: {exc}')
     files = list(sources.values())
     readable = [file for file in files if file['status'] == 'readable']
+    formats = Counter(file['format'] for file in readable)
     sizes = [file['bytes'] for file in files if 'bytes' in file]
     pdfs = [file for file in readable if file['format'] == 'pdf']
     images = [file for file in readable if file['format'] == 'image']
     words = [file for file in readable if file['format'] == 'docx']
+    bundles = [bundle_metrics(matter, sources) for matter in matters]
     return {
         'generated_at': datetime.now(timezone.utc).isoformat(),
         'manifest': manifest.name,
-        'method': 'Full manifest census; native PDF text only, no OCR or model calls. Word counts describe main-document XML, not rendered pages or legal findings.',
+        'method': 'File metrics cover all sources referenced in the manifest. PDF text counts use the embedded text layer. Word revision counts use the main document XML.',
         'summary': {
             'matters': len(matters), 'tracker_redlines': sum(len(m.get('redlines', [])) for m in matters),
+            'matters_with_cover_notes': sum(bundle['cover_note_present'] for bundle in bundles),
             'matters_without_documents': sum(not m.get('documents') for m in matters),
             'tracker_redlines_without_documents': sum(len(m.get('redlines', [])) for m in matters if not m.get('documents')),
             'document_references': reference_count, 'distinct_filenames': len(files),
             'statuses': dict(Counter(file['status'] for file in files)),
-            'formats': dict(Counter(file['format'] for file in readable)),
+            'formats': dict(formats),
             'declared_types': dict(Counter(kind for file in files for kind in file['declared_types'])),
             'file_bytes': {'total': sum(sizes), **value_range(sizes)},
+            'file_bytes_by_format': {
+                kind: value_range([file['bytes'] for file in readable if file['format'] == kind])
+                for kind in formats
+            },
+            'bundle_file_range': value_range([bundle['distinct_filenames'] for bundle in bundles]),
+            'bundle_known_byte_range': value_range([bundle['known_bytes'] for bundle in bundles]),
             'pdf_pages': sum(file['pdf_pages'] for file in pdfs),
             'pdf_page_range': value_range([file['pdf_pages'] for file in pdfs]),
             'pdf_native_text_pages': sum(file['pdf_native_text_pages'] for file in pdfs),
@@ -131,20 +155,16 @@ def inventory(manifest: Path, input_root: Path) -> dict:
             'docx_insertions': sum(file['docx_insertions'] for file in words),
             'docx_deletions': sum(file['docx_deletions'] for file in words),
         },
+        'bundles': bundles,
         'files': files,
     }
 
 
-def write_reports(report: dict, output_dir: Path):
+def write_report(report: dict, output_dir: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / 'inventory.json').write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n')
-    fields = list(dict.fromkeys(key for file in report['files'] for key in file)) or ['filename', 'status']
-    with (output_dir / 'inventory.csv').open('w', newline='') as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields)
-        writer.writeheader()
-        for file in report['files']:
-            writer.writerow({key: json.dumps(value, ensure_ascii=False) if isinstance(value, list) else value
-                             for key, value in file.items()})
+    output = output_dir / 'inventory.json'
+    output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    return output
 
 
 def main():
@@ -154,8 +174,8 @@ def main():
     parser.add_argument('--output-dir', type=Path, default=Path('var/inventory'))
     args = parser.parse_args()
     report = inventory(args.manifest, args.input_root)
-    write_reports(report, args.output_dir)
-    print(f"Inspected {report['summary']['distinct_filenames']} referenced filenames; reports: {args.output_dir}")
+    output = write_report(report, args.output_dir)
+    print(f"Inspected {report['summary']['distinct_filenames']} referenced filenames. Wrote {output}")
     return int(any(file['status'] != 'readable' for file in report['files']))
 
 
