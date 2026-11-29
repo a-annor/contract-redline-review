@@ -1227,12 +1227,11 @@ tbody tr:last-child td {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px 14px;
   margin-bottom: 6px;
 }
-.matter-suggestion-heading h4 {
-  margin-bottom: 0;
+.matter-suggestion-heading h3 {
+  margin: 0;
 }
 .matter-decision-form textarea:disabled {
   background: var(--color-disabled-surface);

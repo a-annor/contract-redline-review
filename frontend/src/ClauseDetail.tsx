@@ -1,6 +1,6 @@
 import type { Clause, RunDetail } from "./types";
 import { Icon, humanize, formatDate } from "./ui";
-import { ClauseAssessment } from "./ClauseAssessment";
+import { ClauseAssessment, hasClauseOverride } from "./ClauseAssessment";
 import { ClauseEvidence } from "./ClauseEvidence";
 import { ClauseWording } from "./ClauseWording";
 
@@ -29,9 +29,7 @@ export function ClauseDetail({
     documentCoveredEvidenceIds.includes(id);
   const allRequiredDocumentsOpened =
     clause.required_evidence_ids.every(covered);
-  const changed =
-    result.recommendation !== clause.original_assessment.recommendation ||
-    result.rationale !== clause.original_assessment.rationale;
+  const changed = hasClauseOverride(clause);
   return (
     <section className="clause-content" aria-label={`Clause ${a.clause_ref}`}>
       <div className="clause-head">
@@ -83,7 +81,23 @@ export function ClauseDetail({
           </ul>
         </div>
       )}
-      <ClauseAssessment result={result} run={run} showEvidence={showEvidence} />
+      <ClauseAssessment
+        result={result}
+        heading={changed ? "Current assessment" : undefined}
+        run={run}
+        showEvidence={showEvidence}
+      />
+      {changed && (
+        <details className="revision-details">
+          <summary>Original AI assessment</summary>
+          <ClauseAssessment
+            result={clause.original_assessment}
+            heading={null}
+            run={run}
+            showEvidence={showEvidence}
+          />
+        </details>
+      )}
       <ClauseEvidence
         run={run}
         amendment={a}

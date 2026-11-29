@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
 import type { ReviewDecision, ReviewDecisionAction, RunDetail } from "./types";
+import { hasClauseOverride } from "./ClauseAssessment";
 import { ClauseDecisionTable } from "./ClauseDecisionTable";
 import { DealSummary } from "./DealSummary";
 import { ReviewConfirmationDialog } from "./ReviewDialogs";
@@ -78,12 +79,6 @@ export function OverallAssessment({
   const recorded =
     run.review_decision?.version === run.version ? run.review_decision : null;
   const hasAssessment = run.status === "ready" && run.clauses.length > 0;
-  const aiNextStep = run.ai_recommendation?.action;
-  const aiStepPlaceholder = run.ai_recommendation
-    ? "Unresolved"
-    : hasAssessment || run.matter_status === "failed"
-      ? "Unavailable"
-      : "Pending";
   const allConfirmed =
     hasAssessment && run.progress.confirmed === run.progress.total;
   const suggestedStep = allConfirmed ? run.next_step : null;
@@ -107,15 +102,30 @@ export function OverallAssessment({
   const hasCurrentEscalation = run.escalations.some(
     (submission) => !submission.stale && submission.version === run.version,
   );
-  const updatedNextStep =
-    recorded && hasCurrentEscalation && suggestedStep !== recorded.action
-      ? suggestedStep
+  const savedOverride =
+    run.reviewed && !hasCurrentEscalation && recorded?.action !== run.next_step
+      ? recorded
       : null;
-  const recordedStepLabel = updatedNextStep
-    ? "Saved review decision"
-    : isCounsel
-      ? "Your next step"
-      : "Counsel’s next step";
+  const draftOverride = !run.reviewed && isOverride;
+  const nextStep = draftOverride
+    ? action
+    : (savedOverride?.action ?? run.next_step);
+  const nextStepStatus = draftOverride
+    ? "Unsaved override"
+    : hasAssessment && !run.reviewed
+      ? "Pending review"
+      : null;
+  const nextStepLabel = nextStep
+    ? humanize(nextStep)
+    : hasAssessment
+      ? "Unresolved"
+      : run.matter_status === "failed"
+        ? "Unavailable"
+        : "Pending";
+  const nextStepReason = draftOverride
+    ? decisionReason || "Add a reason for changing the next step."
+    : (savedOverride?.reason ?? run.next_step_reason);
+  const changedClauses = run.clauses.filter(hasClauseOverride);
   const editable = isCounsel && run.matter_status !== "signed";
   const locked =
     !editable || busy || !hasAssessment || run.review_blockers.length > 0;
@@ -202,93 +212,71 @@ export function OverallAssessment({
           <div className="section-title">
             <h2 id="recommendations-title">Recommendations</h2>
           </div>
-          <h3>AI recommendation</h3>
-          <p className="clause-text">
-            <strong>Next step:</strong>{" "}
-            {aiNextStep ? (
-              <strong>{humanize(aiNextStep)}</strong>
-            ) : (
-              <Pill value="pending">{aiStepPlaceholder}</Pill>
-            )}
-          </p>
-          {run.ai_recommendation?.reason && (
-            <p className="assessment-copy">{run.ai_recommendation.reason}</p>
+          <div className="matter-suggestion-heading">
+            <h3>Next step: {nextStepLabel}</h3>
+            {nextStepStatus && <Pill value="pending">{nextStepStatus}</Pill>}
+          </div>
+          <p className="assessment-copy">{nextStepReason}</p>
+          {hasAssessment && (changedClauses.length > 0 || savedOverride) && (
+            <div className="matter-suggestion">
+              <h4>Changed by Commercial Counsel</h4>
+              <ul className="flag-list">
+                {changedClauses.map(
+                  ({ amendment, assessment, original_assessment }) => (
+                    <li key={amendment.id}>
+                      <strong>Clause {amendment.clause_ref}.</strong>{" "}
+                      {original_assessment.recommendation !==
+                      assessment.recommendation
+                        ? `Changed from ${humanize(original_assessment.recommendation)} to ${humanize(assessment.recommendation)}.`
+                        : (original_assessment.counter_language ?? "") !==
+                            (assessment.counter_language ?? "")
+                          ? "Updated the counter-language."
+                          : "Updated the assessment."}{" "}
+                      {assessment.rationale}
+                    </li>
+                  ),
+                )}
+                {savedOverride && (
+                  <li>
+                    Matter next step changed from{" "}
+                    {run.next_step ? humanize(run.next_step) : "Unresolved"} to{" "}
+                    {humanize(savedOverride.action)}.
+                  </li>
+                )}
+              </ul>
+            </div>
           )}
 
           {(isCounsel || run.reviewed) && (
             <div className="context-section">
-              <h3>
-                {isCounsel
-                  ? "Review decisions and next steps"
-                  : "Counsel’s review decisions and next steps"}
-              </h3>
+              <h3>Review decisions</h3>
               <ClauseDecisionTable run={run} openClause={openClause} />
-              {run.reviewed ? (
+              {!run.reviewed && (
                 <>
-                  <p className="clause-text">
-                    <strong>
-                      {recorded
-                        ? `${recordedStepLabel}: ${humanize(recorded.action)}`
-                        : "Review completed"}
-                    </strong>
-                  </p>
-                  {recorded?.reason && (
-                    <p className="clause-text">{recorded.reason}</p>
-                  )}
-                  {updatedNextStep && (
+                  {editable && hasAlternative && (
                     <div className="matter-suggestion">
-                      <h4>Current next step: {humanize(updatedNextStep)}</h4>
-                      <p className="assessment-copy">{run.next_step_reason}</p>
+                      <button
+                        className="button secondary small"
+                        type="button"
+                        disabled={locked}
+                        aria-expanded={editingNextStep}
+                        aria-controls={
+                          showStepEditor ? "review-next-step-editor" : undefined
+                        }
+                        onClick={() => {
+                          if (editingNextStep) {
+                            setSelectedAction(null);
+                            setComment("");
+                          }
+                          setEditingNextStep(!editingNextStep);
+                        }}
+                      >
+                        {editingNextStep
+                          ? "Cancel override"
+                          : "Override next step"}
+                      </button>
                     </div>
                   )}
-                </>
-              ) : (
-                <>
-                  <div className="matter-suggestion">
-                    <div className="matter-suggestion-heading">
-                      <h4>
-                        Next step from clause review:{" "}
-                        {suggestedStep ? (
-                          humanize(suggestedStep)
-                        ) : (
-                          <Pill value="pending">
-                            {allConfirmed ? "Unresolved" : "Pending"}
-                          </Pill>
-                        )}
-                      </h4>
-                      {editable && (hasAlternative || !allConfirmed) && (
-                        <button
-                          className="button secondary small"
-                          type="button"
-                          disabled={locked || !allConfirmed}
-                          aria-expanded={editingNextStep}
-                          aria-controls={
-                            showStepEditor
-                              ? "review-next-step-editor"
-                              : undefined
-                          }
-                          onClick={() => {
-                            if (editingNextStep) {
-                              setSelectedAction(null);
-                              setComment("");
-                            }
-                            setEditingNextStep(!editingNextStep);
-                          }}
-                        >
-                          {editingNextStep
-                            ? "Cancel override"
-                            : "Override next step"}
-                        </button>
-                      )}
-                    </div>
-                    {allConfirmed &&
-                      run.next_step_reason !==
-                        run.ai_recommendation?.reason && (
-                        <p className="assessment-copy">
-                          {run.next_step_reason}
-                        </p>
-                      )}
-                  </div>
                   <p
                     id="review-decision-hint"
                     className="matter-decision-hint"
@@ -311,10 +299,12 @@ export function OverallAssessment({
                       id="review-next-step-editor"
                     >
                       <div className="form-field">
-                        <label htmlFor="review-next-step">Next step</label>
+                        <label htmlFor="review-next-step">
+                          Choose a review action
+                        </label>
                         <Select
                           id="review-next-step"
-                          label="Next step"
+                          label="Choose a review action"
                           describedBy={hintId}
                           value={action ?? ""}
                           placeholder="Choose a next step"
