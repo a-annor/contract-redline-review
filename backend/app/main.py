@@ -19,7 +19,7 @@ from . import workflow
 from .pipeline import process_run, refresh_summary, summary_context
 from .model_client import ModelError
 from .policy import validate_assessment
-from .extraction import resolve_source
+from .skills.document_intelligence import resolve_source
 from .export import workbook
 from .overview import build_overview
 from .decisions import build_decisions

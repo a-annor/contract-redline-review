@@ -89,6 +89,8 @@ The business workflow above is implemented by the three skills and application c
 
 Use one controlled workflow with three reusable skills. A skill is a module with a defined input, output and responsibility; it is not a separate autonomous agent or necessarily a single model call. Code controls the execution order, failures and retries.
 
+The implementation lives in `backend/app/skills/`. Each skill has a named folder with `SKILL.md` (YAML name/description and Markdown instructions), plus a Python module with typed inputs/outputs and a callable entry point independent of the UI and run database. The assessment and summary modules load their model instructions from those files; document intelligence runs deterministic parsers and OCR. Supporting components remain ordinary functions.
+
 ```mermaid
 flowchart LR
     source["Matter inputs and source files"] --> intelligence["Skill 1: document intelligence - parsing and Docling/OCR"]

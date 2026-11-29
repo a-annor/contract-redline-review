@@ -11,9 +11,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .extractors.docling_reader import extract_pages
-from .extractors.word import CLAUSE, parse_docx, without_clause_label
-from .models import (
+from ..extractors.docling_reader import extract_pages
+from ..extractors.word import CLAUSE, parse_docx, without_clause_label
+from ..models import (
     Amendment, DocumentInput, DocumentManifest, Evidence, ExtractionResult, MatterInput,
     ProcessingIssue, Revision,
 )

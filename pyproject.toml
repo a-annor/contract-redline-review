@@ -14,6 +14,10 @@ dependencies = {file = ["requirements.txt"]}
 
 [tool.setuptools.packages.find]
 include = ["backend*"]
+exclude = ["backend.app.skills.*"]
+
+[tool.setuptools.package-data]
+"backend.app.skills" = ["*/SKILL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

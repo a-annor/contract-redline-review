@@ -37,7 +37,7 @@ def review(tmp_path, monkeypatch):
     # Failing here also prevents accidental provider use if a test omits its stub.
     def forbidden(*args, **kwargs):
         raise AssertionError('Inference must be explicitly mocked in pipeline tests')
-    monkeypatch.setattr(pipeline, 'generate', forbidden)
+    monkeypatch.setattr('backend.app.model_client.generate', forbidden)
     return settings, store, prepared['id'], valid, calls
 
 
@@ -55,7 +55,7 @@ def test_missing_key_preserves_extraction_for_retry(review, monkeypatch):
     settings, store, run_id, valid, calls = review
     def no_key(*args, **kwargs):
         raise ModelError('No local fixture credential', 'needs_configuration')
-    monkeypatch.setattr(pipeline, 'generate', no_key)
+    monkeypatch.setattr('backend.app.model_client.generate', no_key)
     pipeline.process_run(settings, store, run_id)
     blocked = store.get(run_id)
     assert blocked['status'] == 'needs_configuration'
@@ -63,7 +63,7 @@ def test_missing_key_preserves_extraction_for_retry(review, monkeypatch):
     assert not blocked['clauses']
     def succeed(*args, task, **kwargs):
         return (valid if task == 'assessment' else summary()), trace(task)
-    monkeypatch.setattr(pipeline, 'generate', succeed)
+    monkeypatch.setattr('backend.app.model_client.generate', succeed)
     pipeline.process_run(settings, store, run_id)
     assert calls == ['extract']
     assert store.get(run_id)['status'] == 'ready'
@@ -81,7 +81,7 @@ def test_invalid_assessment_has_one_correction_with_feedback(review, monkeypatch
             bad['clauses'][0]['citations'][0]['quote'] = 'Invented quote'
             return bad, trace(task)
         return valid, trace(task)
-    monkeypatch.setattr(pipeline, 'generate', generate)
+    monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     assert [task for task, _ in requests] == ['assessment','assessment','summary']
     assert requests[1][1]['validation_feedback']
@@ -103,7 +103,7 @@ def test_repeated_invalid_assessment_never_becomes_ready(review, monkeypatch, fa
         bad = deepcopy(valid)
         bad['clauses'][0]['citations'][0]['quote'] = 'Invented quote'
         return bad, trace(task)
-    monkeypatch.setattr(pipeline, 'generate', generate)
+    monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     run = store.get(run_id)
     assert tasks == ['assessment', 'assessment']
@@ -125,7 +125,7 @@ def test_summary_failure_retains_valid_review(review, monkeypatch, failure):
         result = summary()
         result['evidence_ids'] = ['not-a-source']
         return result, trace(task)
-    monkeypatch.setattr(pipeline, 'generate', generate)
+    monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     run = store.get(run_id)
     assert run['status'] == 'ready'
@@ -149,7 +149,7 @@ def test_sales_summary_cites_validated_sources_without_inventing_or_duplicating_
         else:
             result['evidence_ids'] *= 2
         return result, trace(task)
-    monkeypatch.setattr(pipeline, 'generate', generate)
+    monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     run = store.get(run_id)
     assert run['status'] == 'ready' and run['clauses']

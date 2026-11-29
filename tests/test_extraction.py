@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from backend.app.extraction import extract_matter, resolve_source
+from backend.app.skills.document_intelligence import extract_matter, resolve_source
 from backend.app.extractors.word import parse_docx
 from backend.app.models import DocumentInput, MatterInput
 
@@ -105,7 +105,7 @@ def test_renaming_identifiers_files_and_merchant_does_not_change_extracted_terms
 
 
 def test_word_extraction_is_cached_by_content(tmp_path, monkeypatch):
-    import backend.app.extraction as extraction
+    import backend.app.skills.document_intelligence as extraction
     input_matter = matter(1)
     input_matter.documents = [d for d in input_matter.documents if d.type == "docx"]
     first = extract_matter(input_matter, ROOT, tmp_path)
@@ -126,7 +126,7 @@ def test_missing_and_unsafe_sources_are_blocking_without_losing_tracker(tmp_path
 
 
 def test_failed_attachment_does_not_hide_other_sources(tmp_path, monkeypatch):
-    import backend.app.extraction as extraction
+    import backend.app.skills.document_intelligence as extraction
     (tmp_path / "image.png").write_bytes(b"not-an-image")
     input_matter = matter()
     input_matter.documents = [DocumentInput(document_id="image", filename="image.png", type="image")]
@@ -138,7 +138,7 @@ def test_failed_attachment_does_not_hide_other_sources(tmp_path, monkeypatch):
 
 
 def test_pdf_image_adapter_retains_pages_and_ocr_method(tmp_path, monkeypatch):
-    import backend.app.extraction as extraction
+    import backend.app.skills.document_intelligence as extraction
     (tmp_path / "image.png").write_bytes(b"image")
     input_matter = matter()
     input_matter.documents = [DocumentInput(document_id="image", filename="image.png", type="image")]

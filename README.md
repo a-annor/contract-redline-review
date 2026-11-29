@@ -4,7 +4,15 @@ Intelligent contract review and negotiation support.
 
 A local, evidence-led review tool for commercial counsel. It reads actual Word amendments and supporting documents, proposes a playbook assessment, and helps a user inspect sources, record decisions and escalate exceptions. The supplied companies and documents are fictional.
 
-The application uses one controlled workflow with three skills: **document intelligence**, **matter assessment** and **Sales summary**. User review, escalation authority and export gates are enforced by application code.
+The application uses one controlled workflow with three skills: **[document intelligence](backend/app/skills/document-intelligence/SKILL.md)**, **[matter assessment](backend/app/skills/matter-assessment/SKILL.md)** and **[Sales summary](backend/app/skills/sales-summary/SKILL.md)**. User review, escalation authority and export gates are enforced by application code.
+
+| Reusable skill | Entry point | Contract |
+|---|---|---|
+| Document intelligence | `extract_matter` | [Source capture and revision reconciliation](backend/app/skills/document-intelligence/SKILL.md) |
+| Matter assessment | `assess_matter` | [Cited assessment and policy checks](backend/app/skills/matter-assessment/SKILL.md) |
+| Sales summary | `draft_sales_update` | [Update from validated findings](backend/app/skills/sales-summary/SKILL.md) |
+
+Each skill is callable without a run database or UI. The two model-backed skills load their instructions from their own `SKILL.md`. The workflow permits one assessment correction and owns saved state, user edits and approvals. Parsers, policy checks and the inventory script are supporting components.
 
 **Validation status:** extraction and workflow checks pass. Live assessment accuracy has not yet been evaluated; the selected endpoint was unavailable.
 
@@ -26,7 +34,7 @@ Setup creates a project-local `.venv`, installs pinned direct Python dependencie
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-`--warm-models` prepares the Docling PDF/image pipelines and verifies sample extraction. It downloads public layout/OCR models and reports the warm-up time separately from dependency setup. Without the flag, models download during the first extraction. Models, evidence caches and SQLite state live under ignored `var/`; initial setup depends on network and machine speed. A credential-free fresh source snapshot completed setup in **191.96 seconds (3 minutes 12 seconds)** on Python 3.11.11 / Node 24.22.3, including fresh dependency and extraction-model downloads. This measured a source snapshot rather than a git clone; see [evaluation](docs/evaluation.md) for the evidence and limits.
+`--warm-models` prepares the Docling PDF/image pipelines and verifies sample extraction. It downloads public layout/OCR models and reports the warm-up time separately from dependency setup. Without the flag, models download during the first extraction. Models, evidence caches and SQLite state live under ignored `var/`; initial setup depends on network and machine speed. A credential-free fresh source snapshot completed setup in **191.96 seconds (3 minutes 12 seconds)** on Python 3.11.11 / Node 24.22.3, including fresh dependency and extraction-model downloads. This measured a source snapshot rather than a git clone; timing is specific to that machine and network.
 
 ### Model configuration
 
@@ -95,12 +103,12 @@ The supported scope is new similarly structured matters under this contract poli
 npm --prefix frontend run build
 ```
 
-The default test suite uses synthetic fixtures and mocked model responses; it does not call a live generative model. Unit and regression tests check software behavior. The separate evaluation harness compares model reviews with project-authored source-based expectations; no valid live assessment has been scored yet.
+The default test suite uses synthetic fixtures and mocked model responses; it does not call a live generative model. Unit and regression tests check software behavior. Model-quality evaluation has not been completed; no valid live assessment has been scored.
 
 - [Code map](docs/code-map.md): follow one run from input to export.
-- [Evaluation and limitations](docs/evaluation.md): expected findings, observed results and coverage boundaries.
 - [Future state](docs/discovery/future-state.md) and [design decisions](docs/decisions.md): intended workflow and rationale.
-- [Original dataset README](docs/dataset.md): preserved source conventions and schema.
+- [Dataset conventions](docs/dataset.md): supplied source conventions and schema.
+- [Discovery inventory](docs/discovery/data-inventory.md): measured file sizes, page counts and matter coverage.
 
 Generated state and models are under `var/`. Preserve that directory to retain review history across restarts. Private preparation files and credentials are excluded from version control and are not needed to run the project.
 

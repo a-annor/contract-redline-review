@@ -38,8 +38,8 @@ def test_retry_recovers_temporary_ocr_failure_without_recreating_run(tmp_path, m
             raise RuntimeError('Temporary OCR model download failure')
         return {'status': 'success', 'engine': 'fixture', 'method': 'fixture',
                 'pages': [{'page': 1, 'text': 'Recovered signed source.'}]}
-    monkeypatch.setattr('backend.app.extraction.extract_pages', extract_pages)
-    monkeypatch.setattr(pipeline, 'generate', no_live_model)
+    monkeypatch.setattr('backend.app.skills.document_intelligence.extract_pages', extract_pages)
+    monkeypatch.setattr('backend.app.model_client.generate', no_live_model)
     pipeline.process_run(settings, store, run['id'])
     assert store.get(run['id'])['documents'][0]['status'] == 'failed'
     pipeline.process_run(settings, store, run['id'])
@@ -77,7 +77,7 @@ def test_changed_extraction_invalidates_assessments_but_preserves_human_audit(tm
     refreshed.issues = []
     refreshed.evidence = [e for e in refreshed.evidence if e.kind not in {'policy', 'baseline'}]
     monkeypatch.setattr(pipeline, 'extract_matter', lambda *args: refreshed)
-    monkeypatch.setattr(pipeline, 'generate', no_live_model)
+    monkeypatch.setattr('backend.app.model_client.generate', no_live_model)
     pipeline.process_run(settings, store, run['id'])
     recovered = store.get(run['id'])
     assert recovered['version'] == original['version'] + 1
@@ -108,7 +108,7 @@ def test_same_partial_extraction_preserves_existing_dispositions_and_review(tmp_
     refreshed.evidence = [e for e in refreshed.evidence if e.kind not in {'policy', 'baseline'}]
     refreshed.issues[0].disposition = refreshed.issues[0].owner = None
     monkeypatch.setattr(pipeline, 'extract_matter', lambda *args: refreshed)
-    monkeypatch.setattr(pipeline, 'generate', lambda *args, **kwargs: pytest.fail('Unchanged assessment or edited summary was regenerated'))
+    monkeypatch.setattr('backend.app.model_client.generate', lambda *args, **kwargs: pytest.fail('Unchanged assessment or edited summary was regenerated'))
     pipeline.process_run(settings, store, run['id'])
     recovered = store.get(run['id'])
     assert recovered['status'] == 'ready'
@@ -137,7 +137,7 @@ def test_reassessment_preserves_edited_summary_until_user_reconciles_it(tmp_path
         calls.append(task)
         assert task == 'assessment', 'Edited summaries must not be silently regenerated'
         return {'clauses': [run['clauses'][0]['assessment']], 'cover_note_assessment': 'No cover note supplied.'}, {'task': task}
-    monkeypatch.setattr(pipeline, 'generate', generate)
+    monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run['id'])
     recovered = store.get(run['id'])
     assert recovered['status'] == 'ready' and calls == ['assessment']
@@ -168,7 +168,7 @@ def test_legacy_first_page_view_does_not_cover_recovered_page_of_same_file(tmp_p
                                                        'locator': 'page 2', 'text': 'Previously unread page.'}))
     refreshed.documents[0].status = 'complete'
     monkeypatch.setattr(pipeline, 'extract_matter', lambda *args: refreshed)
-    monkeypatch.setattr(pipeline, 'generate', no_live_model)
+    monkeypatch.setattr('backend.app.model_client.generate', no_live_model)
     pipeline.process_run(settings, store, run['id'])
     recovered = store.get(run['id'])
     assert recovered['viewed_evidence_ids'] == ['fixture-source']
@@ -197,7 +197,7 @@ def test_opening_source_during_model_request_survives_processing_saves(tmp_path,
             return valid, {'task': task}
         return {'text': 'The review is prepared. Check the evidence. Confirm the proposed position.',
                 'evidence_ids': ['fixture-source']}, {'task': task}
-    monkeypatch.setattr(pipeline, 'generate', generate)
+    monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run['id'])
     finished = store.get(run['id'])
     assert finished['status'] == 'ready'

@@ -191,7 +191,7 @@ def test_summary_generation_preserves_views_recorded_during_model_call(api,monke
         app.state.store.save(latest)
         return {'text':'Current position remains unchanged. There are no new findings. Counsel should review the update.',
                 'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
-    monkeypatch.setattr('backend.app.pipeline.generate',fake_generate)
+    monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 200
     assert 'view-recorded-during-generation' in app.state.store.get(run['id'])['viewed_evidence_ids']
@@ -209,7 +209,7 @@ def test_summary_generation_cannot_overwrite_a_concurrent_decision_change(api,mo
         app.state.store.save(latest)
         return {'text':'Old position is acceptable. No issues remain. Counsel can use this update.',
                 'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
-    monkeypatch.setattr('backend.app.pipeline.generate',fake_generate)
+    monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 409
     saved=app.state.store.get(run['id'])
@@ -227,7 +227,7 @@ def test_summary_generation_cannot_overwrite_a_concurrent_user_summary_edit(api,
         app.state.store.save(latest)
         return {'text':'AI text for the old snapshot. No changes were considered. This must not replace a user edit.',
                 'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
-    monkeypatch.setattr('backend.app.pipeline.generate',fake_generate)
+    monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 409
     assert app.state.store.get(run['id'])['summary']['text']=='User edit must be preserved.'
@@ -309,7 +309,7 @@ def test_summary_finishing_after_signed_cannot_change_immutable_review(api, monk
         app.state.store.save(latest)
         return {'text':'Synthetic generated update. No new facts appear. Review remains unchanged.',
                 'evidence_ids':['fixture-source']}, {'model':'test-fixture', 'task':'summary'}
-    monkeypatch.setattr('backend.app.pipeline.generate', fake_generate)
+    monkeypatch.setattr('backend.app.model_client.generate', fake_generate)
     response = client.post(f'/api/runs/{run["id"]}/summary/refresh', json=request_body(run))
     assert response.status_code == 409
     saved = app.state.store.get(run['id'])
@@ -514,7 +514,7 @@ def test_summary_refresh_cannot_miss_second_joint_signoff_when_summary_already_s
         app.state.store.save(latest)
         return {'text':'Finance approval is pending. Credit Risk has approved the terms. Wait for Finance before proceeding.',
                 'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
-    monkeypatch.setattr('backend.app.pipeline.generate',fake_generate)
+    monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response = client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 409
     saved = app.state.store.get(run['id'])
@@ -573,7 +573,7 @@ def test_manual_sales_update_recovers_missing_generated_citations_from_validated
     app.state.store.save(run)
     def forbidden(*args,**kwargs):
         raise AssertionError('Manual summary recovery must not call a model')
-    monkeypatch.setattr('backend.app.pipeline.generate',forbidden)
+    monkeypatch.setattr('backend.app.model_client.generate',forbidden)
     response = client.put(f'/api/runs/{run["id"]}/summary',json=request_body(run,
         text='The reviewed terms are acceptable. No additional approvals are needed. Confirm the remaining review steps.'))
     assert response.status_code == 200

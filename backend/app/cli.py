@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from .config import Settings
 from .models import MatterInput
-from .extraction import extract_matter
+from .skills.document_intelligence import extract_matter
 from .pipeline import process_run
 from .store import Store
 from .workflow import detail
