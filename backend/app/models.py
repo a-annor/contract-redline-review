@@ -133,11 +133,16 @@ class Fact(BaseModel):
     value: str
     citations: list[Citation] = Field(default_factory=list)
 
+class CoverNoteFinding(BaseModel):
+    text: NonBlankText
+    citations: list[Citation]
+
 class AssessmentOutput(BaseModel):
     clauses: list[ClauseAssessment]
     facts: list[Fact] = Field(default_factory=list)
     cover_note_assessment: str
     cover_note_citations: list[Citation] = Field(default_factory=list)
+    cover_note_findings: list[CoverNoteFinding] = Field(default_factory=list)
 
 class SummaryOutput(BaseModel):
     text: str
@@ -162,6 +167,14 @@ class ReviewAction(BaseModel):
     expected_version: int
     actor_id: str = 'counsel-demo'
 
+class EvidenceView(ReviewAction):
+    whole_document: bool = False
+
+class ReviewCompletion(ReviewAction):
+    action: Literal['negotiate', 'escalate', 'ready_to_sign']
+    reason: Annotated[NonBlankText, Field(max_length=2000)]
+    summary_text: NonBlankText | None = None
+
 class SummaryUpdate(ReviewAction):
     text: NonBlankText
 
@@ -176,4 +189,4 @@ class EscalationDecision(BaseModel):
     amendment_id: str
     actor_id: str
     decision: Literal['approve', 'decline', 'return']
-    reason: NonBlankText
+    reason: Annotated[NonBlankText, Field(max_length=2000)]

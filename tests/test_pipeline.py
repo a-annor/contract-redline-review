@@ -1,4 +1,5 @@
 """Bounded orchestration checks. All extraction and inference are mocked locally."""
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -78,16 +79,157 @@ def test_invalid_assessment_has_one_correction_with_feedback(review, monkeypatch
             return summary(), trace(task)
         if len(requests) == 1:
             bad = deepcopy(valid)
-            bad['clauses'][0]['citations'][0]['quote'] = 'Invented quote'
+            bad['clauses'][0]['citations'][0]['evidence_id'] = 'unsupported-passage'
             return bad, trace(task)
         return valid, trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     assert [task for task, _ in requests] == ['assessment','assessment','summary']
     assert requests[1][1]['validation_feedback']
-    assert requests[1][1]['previous_output']['clauses'][0]['citations'][0]['quote'] == 'Invented quote'
+    assert 'previous_output' not in requests[1][1]
     assert store.get(run_id)['status'] == 'ready'
+    assert 'assessment_draft' not in store.get(run_id)
     assert not store.get(run_id)['reviewed']
+
+
+def test_unvalidated_draft_survives_a_failed_correction_without_becoming_reviewable(review, monkeypatch):
+    settings, store, run_id, candidate, _ = review
+    candidate['clauses'][0]['approval_roles'] = ['UNKNOWN']
+
+    def respond(*args, task, payload, **kwargs):
+        assert task == 'assessment'
+        if payload['validation_feedback']:
+            raise ModelError('Provider asked us to retry later.', 'rate_limited')
+        return candidate, trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    pipeline.process_run(settings, store, run_id)
+    saved = Store(store.path).get(run_id)
+    assert saved['status'] == 'rate_limited' and not saved['clauses'] and not saved['reviewed']
+    draft = saved['assessment_draft']
+    assert draft['version'] == saved['version']
+    citation = draft['output']['clauses'][0]['citations'][0]
+    assert citation['quote'] == next(item['text'] for item in saved['evidence'] if item['id'] == citation['evidence_id'])
+    assert any('invalid escalation role' in error for error in draft['errors'])
+
+
+@pytest.mark.parametrize('temporary_first', [True, False])
+def test_assessment_transport_and_one_correction_share_three_attempts(review, monkeypatch, temporary_first):
+    settings, store, run_id, _, _ = review
+    tasks, delays = [], []
+
+    def respond(*args, task, **kwargs):
+        tasks.append(task)
+        if len(tasks) == (1 if temporary_first else 2):
+            raise ModelError('Synthetic temporary failure', retry_delay=7)
+        return {'clauses': 'invalid schema'}, trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    monkeypatch.setattr(pipeline.time, 'sleep', delays.append)
+    pipeline.process_run(settings, store, run_id)
+    assert tasks == ['assessment'] * 3
+    assert delays == [7]
+    assert not store.get(run_id)['clauses']
+
+
+@pytest.mark.parametrize('outcome', ['ready', 'rate_limited', 'review_required'])
+def test_oversized_assessment_validates_linked_batches_before_releasing_review(review, monkeypatch, outcome):
+    from backend.app import model_client
+
+    settings, store, run_id, valid, _ = review
+    snapshot = pipeline.extract_matter()
+    amendment, = snapshot.amendments
+    source, = snapshot.evidence
+    amendment.clause_ref = '5.2'
+    amendment.proposed_text = 'Apply the fee under clause 7.'
+    for key, clause_ref in [('linked', '7.3'), ('separate', '20.1')]:
+        evidence_id = f'{key}-source'
+        snapshot.amendments.append(amendment.model_copy(update={
+            'id': key, 'clause_ref': clause_ref, 'proposed_text': 'Proposed wording.', 'evidence_ids': [evidence_id],
+        }))
+        snapshot.evidence.append(source.model_copy(update={'id': evidence_id, 'locator': f'clause {clause_ref}'}))
+    monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '2')
+    monkeypatch.setattr(model_client, 'assessment_input_tokens', lambda *args, payload, **kwargs: len(payload['actual_amendments']))
+    requests = []
+
+    def respond(*args, task, payload, **kwargs):
+        if task == 'summary':
+            return summary(), trace(task)
+        ids = [amendment['id'] for amendment in payload['actual_amendments']]
+        requests.append(ids)
+        assert payload['assessment_scope'] == 'batch'
+        if ids == ['separate'] and outcome == 'rate_limited':
+            raise ModelError('Daily allowance reached.', 'rate_limited', http_status=429, quotas=('daily',))
+        clauses = []
+        for amendment in payload['actual_amendments']:
+            clause = deepcopy(valid['clauses'][0])
+            clause['amendment_id'] = amendment['id']
+            clause['citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
+            clauses.append(clause)
+        facts = []
+        if outcome == 'review_required':
+            facts = [{'name': 'order_form_exists', 'value': 'false' if ids == ['separate'] else 'true',
+                      'citations': clauses[0]['citations'][:1]}]
+        return {'clauses': clauses, 'facts': facts, 'cover_note_assessment': ''}, trace(task)
+
+    monkeypatch.setattr(model_client, 'generate', respond)
+    pipeline.process_run(settings, store, run_id)
+    assert requests == [['new-amendment', 'linked'], ['separate']]
+    run = store.get(run_id)
+    assert run['status'] == outcome
+    if outcome == 'ready':
+        assert len(run['clauses']) == 3 and not run['validation_errors']
+        assert [trace['batch'] for trace in run['model_runs'] if trace['task'] == 'assessment'] == [1, 2]
+    else:
+        assert not run['clauses']
+        if outcome == 'review_required':
+            assert 'conflicting values for order_form_exists' in ' '.join(run['validation_errors'])
+        else:
+            attempt = next(json.loads(event['detail']) for event in store.events(run_id)
+                           if event['action'] == 'model_attempt_failed')
+            assert attempt['batch'] == 2 and attempt['http_status'] == 429 and attempt['quotas'] == ['daily']
+
+
+def test_summary_shares_retry_budget_and_retains_successful_assessment(review, monkeypatch):
+    settings, store, run_id, valid, _ = review
+    tasks, delays = [], []
+
+    def respond(*args, task, **kwargs):
+        tasks.append(task)
+        if task == 'assessment':
+            return valid, trace(task)
+        if tasks.count('summary') == 1:
+            raise ModelError('Synthetic temporary rate limit', 'rate_limited', retry_delay=3)
+        return {'text': None}, trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    monkeypatch.setattr(pipeline.time, 'sleep', delays.append)
+    pipeline.process_run(settings, store, run_id)
+    assert tasks == ['assessment', 'summary', 'summary', 'summary']
+    assert delays == [3]
+    run = store.get(run_id)
+    assert run['status'] == 'ready' and run['clauses'] and run['summary']['stale']
+
+
+def test_two_temporary_retries_back_off_and_stop_at_three_calls(review, monkeypatch):
+    settings, store, run_id, _, _ = review
+    calls, delays = [], []
+
+    def temporarily_unavailable(*args, task, **kwargs):
+        calls.append(task)
+        raise ModelError('Provider is busy.', 'rate_limited', retry_delay=1)
+
+    monkeypatch.setattr('backend.app.model_client.generate', temporarily_unavailable)
+    monkeypatch.setattr(pipeline.time, 'sleep', delays.append)
+    pipeline.process_run(settings, store, run_id)
+    assert calls == ['assessment'] * 3
+    assert delays == [1, 2]
+    assert store.get(run_id)['status'] == 'rate_limited'
+    attempts = [json.loads(event['detail']) for event in store.events(run_id)
+                if event['action'] == 'model_attempt_failed']
+    assert [(event['task'], event['attempt']) for event in attempts] == [
+        ('assessment', 1), ('assessment', 2), ('assessment', 3),
+    ]
 
 
 @pytest.mark.parametrize('failure', ['schema', 'malformed_json', 'invalid_citations'])
@@ -101,7 +243,7 @@ def test_repeated_invalid_assessment_never_becomes_ready(review, monkeypatch, fa
         if failure == 'schema':
             return {'clauses':'wrong type'}, trace(task)
         bad = deepcopy(valid)
-        bad['clauses'][0]['citations'][0]['quote'] = 'Invented quote'
+        bad['clauses'][0]['citations'][0]['evidence_id'] = 'unsupported-passage'
         return bad, trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)

@@ -36,6 +36,24 @@ def test_catalog_uses_matrix_roles_without_accepting_header_as_role():
     assert catalog['escalation_routes']['G9'] == ['HCL']
 
 
+def test_general_rule_g2_authorises_mutual_confidentiality_only_in_its_clause():
+    run, output = scenario()
+    general_rules = next(item for item in run['evidence'] if item.get('locator') == 'General rules')
+    rule = 'Making clause 13 mutual is `within_fallback` (CC).'
+    wording = 'Each party shall keep confidential the information it receives from the other.'
+    run['evidence'][-1]['text'] = wording
+    run['amendments'][0]['clause_ref'] = '13.1'
+    assessment = output.clauses[0]
+    assessment.policy_refs = ['G2']
+    assessment.fallback_id = 'G2'
+    assessment.citations = [Citation(evidence_id=general_rules['id'], quote=rule),
+                            Citation(evidence_id='source-random', quote=wording)]
+
+    assert validate_assessment(output, run) == []
+    run['amendments'][0]['clause_ref'] = '15.2'
+    assert any('G2 only applies to clause 13' in error for error in validate_assessment(output, run))
+
+
 def test_volume_boundary_uses_actual_metadata_not_matter_name():
     run, output = scenario(volume=500_000_000)
     assert validate_assessment(output, run) == []

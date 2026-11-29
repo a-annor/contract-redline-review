@@ -68,28 +68,71 @@ def test_assessment_validates_real_policy_without_store(skill_inputs, monkeypatc
     result = assess_matter(settings, inputs)
     assert result.errors == []
     assert result.output.clauses[0].amendment_id == inputs.amendments[0].id
-    assert result.trace == {'task': 'assessment'}
+    assert result.trace['task'] == 'assessment'
+    assert result.trace['retrieval_mode'] == 'references and keywords'
+    assert result.trace['evidence_passages'] <= result.trace['available_passages']
 
 
-@pytest.mark.parametrize('invalid_source', ['quote', 'reference'])
-def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch, invalid_source):
+def test_assessment_copies_exact_cited_passages_and_ignores_model_quotes(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
-    citation = body['clauses'][0]['citations'][0]
-    if invalid_source == 'quote':
-        citation['quote'] = 'This invented passage is absent from the source.'
-        expected = 'Quote does not match source'
-    else:
-        citation['evidence_id'] = 'unprovided-source'
-        expected = 'Unknown evidence ID'
+    ref = {'evidence_id': 'fixture-source', 'quote': 'Unsupported model wording.'}
+    body['clauses'][0]['citations'][0] = ref
+    body['facts'] = [{'name': 'fixture fact', 'value': 'Test', 'citations': [{'evidence_id': 'fixture-source'}]}]
+    body['cover_note_citations'] = [{'evidence_id': 'fixture-source'}]
+
+    def generate(*args, schema, **kwargs):
+        assert set(schema['$defs']['PassageSelection']['properties']) == {'evidence_id'}
+        return body, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    source = next(e.text for e in inputs.evidence if e.id == 'fixture-source')
+    assert result.output.clauses[0].citations[0].quote == source
+    assert result.output.facts[0].citations[0].quote == source
+    assert result.output.cover_note_citations[0].quote == source
+
+
+def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    body['clauses'][0]['citations'][0]['evidence_id'] = 'unprovided-source'
     monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
     result = assess_matter(settings, inputs)
     assert result.output is not None
-    assert any(expected in error for error in result.errors)
+    assert any('Unknown or unreadable evidence ID unprovided-source' in error for error in result.errors)
+    assert all(c.evidence_id != 'unprovided-source' for c in result.output.clauses[0].citations)
+
+
+def test_cover_note_findings_keep_their_own_source_links(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    sources = [item['evidence_id'] for item in body['clauses'][0]['citations'][:2]]
+    body.pop('cover_note_assessment')
+
+    def generate(*args, payload, **kwargs):
+        passages = {(item['source_id'], item['locator']): item['id'] for item in payload['evidence']}
+        aliases = {item.id: passages[item.source_id, item.locator] for item in inputs.evidence
+                   if item.id in sources}
+        body['cover_note_findings'] = [
+            {'text': f'Finding {index}', 'citations': [{'evidence_id': aliases[source]}]}
+            for index, source in enumerate(sources, 1)
+        ]
+        return body, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    assert result.output.cover_note_assessment == 'Finding 1\n\nFinding 2'
+    assert [[citation.evidence_id for citation in finding.citations]
+            for finding in result.output.cover_note_findings] == [[source] for source in sources]
+    assert {citation.evidence_id for citation in result.output.cover_note_citations} == set(sources)
+    assert result.output.cover_note_findings[0].citations[0].quote == next(
+        item.text for item in inputs.evidence if item.id == sources[0]
+    )
 
 
 def test_assessment_schema_failure_is_reviewable(skill_inputs, monkeypatch):
     settings, inputs, _ = skill_inputs
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: ({'clauses': []}, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: ({'clauses': 'invalid'}, {}))
     result = assess_matter(settings, inputs)
     assert result.output is None
     assert any(error.startswith('Output schema:') for error in result.errors)
@@ -120,7 +163,7 @@ def test_assessment_exposes_correctable_model_failure(skill_inputs, monkeypatch)
 def test_caller_can_correct_assessment_with_feedback_in_one_attempt_per_call(skill_inputs, monkeypatch):
     settings, inputs, valid = skill_inputs
     invalid = deepcopy(valid)
-    invalid['clauses'][0]['citations'][0]['quote'] = 'Invented source wording.'
+    invalid['clauses'][0]['citations'][0]['evidence_id'] = 'unprovided-source'
     calls = []
     def generate(*args, payload, **kwargs):
         calls.append(deepcopy(payload))
@@ -129,10 +172,10 @@ def test_caller_can_correct_assessment_with_feedback_in_one_attempt_per_call(ski
     first = assess_matter(settings, inputs)
     assert len(calls) == 1
     assert first.errors
-    corrected = assess_matter(settings, inputs, feedback=first.errors, previous_output=first.output)
+    corrected = assess_matter(settings, inputs, feedback=first.errors)
     assert len(calls) == 2
     assert calls[1]['validation_feedback'] == first.errors
-    assert calls[1]['previous_output'] == first.output.model_dump(mode='json')
+    assert 'previous_output' not in calls[1]
     assert corrected.errors == []
 
 

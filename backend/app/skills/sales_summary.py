@@ -25,11 +25,16 @@ class SummaryInput(BaseModel):
     allowed_evidence_ids: list[str]
 
 
-def draft_sales_update(settings: Settings, inputs: SummaryInput) -> tuple[SummaryOutput, dict]:
+def draft_sales_update(settings: Settings, inputs: SummaryInput, *, feedback: str | None = None) -> tuple[SummaryOutput, dict]:
     """Return checked wording and usage; do not change user edits or send messages."""
+    payload = inputs.model_dump(mode='json', exclude={
+        'clauses': {'__all__': {'assessment': {'citations': {'__all__': {'quote'}}}}},
+    })
+    if feedback:
+        payload['validation_feedback'] = feedback
     body, trace = model_client.generate(
         settings, instructions=load_instructions('sales-summary'),
-        payload=inputs.model_dump(mode='json', exclude={'allowed_evidence_ids'}),
+        payload=payload,
         schema=SummaryOutput.model_json_schema(), task='summary')
     try:
         summary = SummaryOutput.model_validate(body)

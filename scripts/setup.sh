@@ -37,7 +37,9 @@ if [[ "$WARM_MODELS" -eq 1 ]]; then
 import json
 import time
 from pathlib import Path
+from backend.app.embeddings import warm_embeddings
 from backend.app.extractors.docling_reader import extract_pages
+from backend.app.model_client import warm_gemma_tokenizer
 
 started = time.monotonic()
 root = Path.cwd()
@@ -53,8 +55,12 @@ for kind, source in samples.items():
     if result["status"] != "success" or any(not page["text"].strip() for page in result["pages"]):
         raise SystemExit(f"Docling warm-up was incomplete for {kind}; inspect the source and retry.")
 print(f"Docling warm-up time: {time.monotonic() - started:.1f}s")
+print('Preparing local evidence embeddings...', flush=True)
+warm_embeddings(root / 'var')
+print('Preparing the local Gemma tokenizer...', flush=True)
+warm_gemma_tokenizer(root / 'var')
 PY
 else
-  printf 'First PDF/image extraction downloads public Docling/OCR models. Use --warm-models to prepare them now.\n'
+  printf 'Use --warm-models to prepare Docling/OCR, local evidence embeddings and the Gemma tokenizer.\n'
 fi
 printf 'Total setup time: %ss\nStart with ./scripts/start.sh\n' "$((SECONDS - SETUP_STARTED))"

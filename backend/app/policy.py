@@ -53,8 +53,13 @@ def policy_catalog(evidence: list[dict]) -> dict:
             fallbacks[key] = {'policy_ref': ref, 'conditions': fallback[2], 'text': fallback[3],
                               'roles': sorted(named_roles(fallback[2] + ' ' + fallback[3]))}
     for match in re.finditer(r'^\*\*(G[1-9])\s+.*?(?=^\*\*G[1-9]\s+|^## |\Z)', text, re.M | re.S):
-        rules[match[1]] = match[0]
-        escalation_routes[match[1]] = sorted(named_roles(match[0]) - {'CC'})
+        ref, rule = match[1], match[0]
+        rules[ref] = rule
+        escalation_routes[ref] = sorted(named_roles(rule) - {'CC'})
+        # The playbook lists mutual confidentiality under General rules.
+        if scope := re.search(r'Making clause (\d+(?:\.\d+)*) mutual is `within_fallback` \(CC\)', rule):
+            fallbacks[ref] = {'policy_ref': ref, 'clause_scope': scope[1], 'conditions': scope[0],
+                              'text': rule, 'roles': ['CC']}
     return {'roles': role_codes, 'fallbacks': fallbacks, 'rules': rules,
             'escalation_routes': escalation_routes, 'text': text}
 
@@ -125,6 +130,10 @@ def validate_assessment(output: AssessmentOutput, run: dict) -> list[str]:
                    and evidence[c.evidence_id].get('kind') == 'context'
                    for c in output.cover_note_citations):
             errors.append('Cite the supplied merchant cover note in its assessment.')
+    for finding in output.cover_note_findings:
+        all_citations.extend(finding.citations)
+        if not finding.citations:
+            errors.append('Cite at least one supplied passage for each cover-note finding.')
     for fact in output.facts:
         all_citations.extend(fact.citations)
         if not fact.citations:
@@ -167,6 +176,10 @@ def validate_assessment(output: AssessmentOutput, run: dict) -> list[str]:
                 errors.append(f'{prefix}: unknown fallback ID {clause.fallback_id}.')
             elif fallback['policy_ref'] not in clause.policy_refs:
                 errors.append(f'{prefix}: fallback must match the cited policy entry.')
+            elif scope := fallback.get('clause_scope'):
+                clause_ref = amendments[prefix].get('clause_ref', '')
+                if clause_ref != scope and not clause_ref.startswith(scope + '.'):
+                    errors.append(f'{prefix}: {clause.fallback_id} only applies to clause {scope}.')
         if clause.recommendation == 'escalate':
             fallback = catalog['fallbacks'].get(clause.fallback_id, {})
             required = set(fallback.get('roles', [])) - {'CC'}

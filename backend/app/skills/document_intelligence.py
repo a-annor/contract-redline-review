@@ -19,6 +19,7 @@ from ..models import (
 )
 
 WORD_CACHE_VERSION = "word-revisions-v2"
+UPLOADED_SOURCE_PREFIX = 'uploaded'
 SUPPORTED_IMAGES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
 
 
@@ -74,6 +75,20 @@ def resolve_source(input_root: Path, filename: str) -> Path:
     return resolved
 
 
+def resolve_run_source(input_root: Path, filename: str, uploads_root: Path | None = None,
+                       run_id: str | None = None) -> Path:
+    """Resolve an attached upload within its run, or a supplied file in the input directory."""
+    parts = Path(filename).parts
+    if parts[:1] == (UPLOADED_SOURCE_PREFIX,) and uploads_root is not None:
+        if not run_id or len(parts) < 3:
+            raise ValueError('Uploaded source is unavailable for this run')
+        return resolve_source(uploads_root / run_id, Path(*parts[1:]).as_posix())
+    path = resolve_source(input_root, filename)
+    if uploads_root is not None and path.is_relative_to(uploads_root.resolve()):
+        raise ValueError('Uploaded sources must be attached to this run')
+    return path
+
+
 def _is_markup(document: DocumentInput) -> bool:
     # Purpose and format are separate: historical Word revisions stay evidence.
     return document.role == "markup" or (
@@ -102,7 +117,8 @@ def _read_word(path: Path, digest: str, cache_dir: Path) -> dict:
     return parsed
 
 
-def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path) -> ExtractionResult:
+def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path,
+                   uploads_root: Path | None = None, run_id: str | None = None) -> ExtractionResult:
     """Capture source evidence and actual amendments, with explicit processing gaps."""
     output = ExtractionResult()
     metadata = matter.model_dump(exclude={"documents", "redlines", "cover_note", "other_context", "metadata_source"})
@@ -144,7 +160,7 @@ def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path) -> Ex
                                     type=document.type, status="processing")
         output.documents.append(manifest)
         try:
-            path = resolve_source(input_root, document.filename)
+            path = resolve_run_source(input_root, document.filename, uploads_root, run_id)
             digest = _hash(path.read_bytes())
             manifest.source_hash = digest
             if document.type == "docx":
