@@ -9,6 +9,8 @@ export interface NewRunDraft {
   titleEdited: boolean;
 }
 
+export type CurrentMarkup = File | "demo" | null;
+
 const maxFiles = 5;
 const maxFileBytes = 10 * 1024 * 1024;
 const maxUploadBytes = 30 * 1024 * 1024;
@@ -23,13 +25,17 @@ export function NewRunDialog({
   matters: MatterInput[];
   draft: NewRunDraft | null;
   close: () => void;
-  next: (draft: NewRunDraft) => void;
+  next: (draft: NewRunDraft, useDemo: boolean) => void;
 }) {
   const formId = useId();
   const [matterId, setMatterId] = useState(draft?.matter.matter_id ?? "");
   const [title, setTitle] = useState(draft?.title ?? "");
   const [titleEdited, setTitleEdited] = useState(draft?.titleEdited ?? false);
   const matter = matters.find((item) => item.matter_id === matterId);
+  const trimmedTitle = title.trim();
+  const selected = matter && trimmedTitle
+    ? { matter, title: trimmedTitle, titleEdited }
+    : null;
 
   return (
     <Dialog
@@ -37,6 +43,14 @@ export function NewRunDialog({
       close={close}
       footer={
         <>
+          <button
+            className="button secondary"
+            type="button"
+            onClick={() => selected && next(selected, true)}
+            disabled={!selected}
+          >
+            Use demo documents
+          </button>
           <button className="button secondary" onClick={close}>
             Cancel
           </button>
@@ -44,7 +58,7 @@ export function NewRunDialog({
             className="button primary"
             type="submit"
             form={formId}
-            disabled={!matter || !title.trim()}
+            disabled={!selected}
           >
             Continue
           </button>
@@ -55,8 +69,7 @@ export function NewRunDialog({
         id={formId}
         onSubmit={(event) => {
           event.preventDefault();
-          if (matter && title.trim())
-            next({ matter, title: title.trim(), titleEdited });
+          if (selected) next(selected, false);
         }}
       >
         <div className="form-field">
@@ -91,8 +104,84 @@ export function NewRunDialog({
   );
 }
 
-export function SupportingDocumentsPage({
+function DocumentDropzone({
+  label,
+  buttonLabel,
+  description,
+  accept,
+  multiple = false,
+  busy,
+  onFiles,
+}: {
+  label: string;
+  buttonLabel: string;
+  description: string;
+  accept: string;
+  multiple?: boolean;
+  busy: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
+
+  return (
+    <div
+      className={`document-dropzone${dragging && !busy ? " is-dragging" : ""}`}
+      onDragEnter={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = busy ? "none" : "copy";
+      }}
+      onDragLeave={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        dragDepth.current = 0;
+        setDragging(false);
+        if (!busy) onFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
+      <p>{multiple ? "Drag and drop files here" : "Drag and drop a file here"}</p>
+      <button
+        className="button secondary"
+        onClick={() => picker.current?.click()}
+        disabled={busy}
+      >
+        {buttonLabel}
+      </button>
+      <input
+        ref={picker}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        hidden
+        disabled={busy}
+        aria-label={label}
+        onChange={(event) => {
+          onFiles(Array.from(event.currentTarget.files ?? []));
+          event.currentTarget.value = "";
+        }}
+      />
+      <p className="source-note">{description}</p>
+    </div>
+  );
+}
+
+export function UploadDocumentsPage({
   matter,
+  markup,
+  setMarkup,
   files,
   setFiles,
   busy,
@@ -100,15 +189,14 @@ export function SupportingDocumentsPage({
   start,
 }: {
   matter: MatterInput;
+  markup: CurrentMarkup;
+  setMarkup: (markup: File | null) => void;
   files: File[];
   setFiles: (files: File[]) => void;
   busy: boolean;
   back: () => void;
   start: () => Promise<void>;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
-  const dragDepth = useRef(0);
-  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
     const preventFileNavigation = (event: DragEvent) => {
@@ -121,9 +209,32 @@ export function SupportingDocumentsPage({
       window.removeEventListener("drop", preventFileNavigation);
     };
   }, []);
-  const supplied = matter.documents.filter(
-    (document) => document.bucket === "supporting",
+  const useDemo = markup === "demo";
+  const markupFile = markup instanceof File ? markup : null;
+  const supportingBytes = (selection: File[]) =>
+    selection.reduce((total, file) => total + file.size, 0);
+  const supplied = useDemo
+    ? matter.documents.filter((document) => document.bucket === "supporting")
+    : [];
+  const demoMarkup = matter.documents.find(
+    (document) => document.role === "markup" || document.bucket === "redlines",
   );
+  const chooseMarkup = (selection: File[]) => {
+    if (busy || !selection.length) return;
+    const [file] = selection;
+    if (selection.length !== 1 || !/\.docx$/i.test(file.name)) {
+      setError(
+        "Choose one DOCX with tracked changes for the markup.",
+      );
+    } else if (!file.size || file.size > maxFileBytes) {
+      setError("The markup file must contain data and be 10 MB or less.");
+    } else if (file.size + supportingBytes(files) > maxUploadBytes) {
+      setError("Choose files totalling 30 MB or less.");
+    } else {
+      setError("");
+      setMarkup(file);
+    }
+  };
   const addFiles = (selection: File[]) => {
     if (busy || !selection.length) return;
     const next = [...files, ...selection];
@@ -138,16 +249,17 @@ export function SupportingDocumentsPage({
     ) {
       setError("Each file must contain data and be 10 MB or less.");
     } else if (
-      next.reduce((total, file) => total + file.size, 0) > maxUploadBytes
+      supportingBytes(next) + (markupFile?.size ?? 0) >
+      maxUploadBytes
     ) {
-      setError("Choose supporting files totalling 30 MB or less.");
+      setError("Choose files totalling 30 MB or less.");
     } else {
       setError("");
       setFiles(next);
     }
   };
   const submit = async () => {
-    if (busy) return;
+    if (busy || !markup) return;
     setError("");
     try {
       await start();
@@ -163,92 +275,98 @@ export function SupportingDocumentsPage({
         Back
       </button>
       <div className="page-heading">
-        <h1>Supporting documents</h1>
+        <h1>{useDemo ? "Demo documents" : "Upload documents"}</h1>
         <p>{field(matter.merchant.legal_name)}</p>
       </div>
       {error && <ErrorBanner message={error} />}
-      <div
-        className={`supporting-dropzone${dragging && !busy ? " is-dragging" : ""}`}
-        onDragEnter={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          dragDepth.current += 1;
-          setDragging(true);
-        }}
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = busy ? "none" : "copy";
-        }}
-        onDragLeave={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          dragDepth.current = Math.max(0, dragDepth.current - 1);
-          if (dragDepth.current === 0) setDragging(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          dragDepth.current = 0;
-          setDragging(false);
-          addFiles(Array.from(event.dataTransfer.files));
-        }}
+      <section className="upload-section" aria-labelledby="markup">
+        <h2 id="markup">Markup</h2>
+        {useDemo ? (
+          <p>
+            {demoMarkup
+              ? demoMarkup.filename.split(/[\\/]/).pop()
+              : "Redlines from deal registry"}
+          </p>
+        ) : (
+          <>
+            <DocumentDropzone
+              label="Markup file"
+              buttonLabel={markupFile ? "Replace file" : "Choose file"}
+              description="Required. One DOCX with tracked changes, up to 10 MB."
+              accept=".docx"
+              busy={busy}
+              onFiles={chooseMarkup}
+            />
+            {markupFile && (
+              <ul className="input-files">
+                <li>
+                  <strong>{markupFile.name}</strong>
+                  <button
+                    className="button secondary small"
+                    aria-label={`Remove ${markupFile.name}`}
+                    onClick={() => {
+                      setMarkup(null);
+                      setError("");
+                    }}
+                    disabled={busy}
+                  >
+                    Remove
+                  </button>
+                </li>
+              </ul>
+            )}
+          </>
+        )}
+      </section>
+      <section
+        className="upload-section"
+        aria-labelledby="supporting-documents"
       >
-        <p>Drag and drop files here</p>
-        <button
-          className="button secondary"
-          onClick={() => picker.current?.click()}
-          disabled={busy}
-        >
-          Add files
-        </button>
-        <input
-          ref={picker}
-          type="file"
+        <h2 id="supporting-documents">Supporting documents</h2>
+        <DocumentDropzone
+          label="Supporting files"
+          buttonLabel="Choose files"
+          description="Optional. PDF, DOCX, PNG or JPEG, up to 10 MB per file."
           accept={acceptedFiles}
           multiple
-          hidden
-          disabled={busy}
-          aria-label="Supporting files"
-          onChange={(event) => {
-            addFiles(Array.from(event.currentTarget.files ?? []));
-            event.currentTarget.value = "";
-          }}
+          busy={busy}
+          onFiles={addFiles}
         />
-        <p className="source-note">
-          PDF, DOCX, PNG or JPEG. Up to 10 MB per file.
-        </p>
-      </div>
-      {supplied.length || files.length ? (
-        <ul className="input-files">
-          {supplied.map((document) => (
-            <li key={document.document_id}>
-              <strong>{document.filename.split(/[\\/]/).pop()}</strong>
-            </li>
-          ))}
-          {files.map((file, index) => (
-            <li key={index}>
-              <strong>{file.name}</strong>
-              <button
-                className="button secondary small"
-                aria-label={`Remove ${file.name}`}
-                disabled={busy}
-                onClick={() => {
-                  setFiles(files.filter((_, position) => index !== position));
-                  setError("");
-                }}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="input-empty">No supporting documents have been added.</p>
-      )}
+        {supplied.length || files.length ? (
+          <ul className="input-files">
+            {supplied.map((document) => (
+              <li key={document.document_id}>
+                <strong>{document.filename.split(/[\\/]/).pop()}</strong>
+              </li>
+            ))}
+            {files.map((file, index) => (
+              <li key={index}>
+                <strong>{file.name}</strong>
+                <button
+                  className="button secondary small"
+                  aria-label={`Remove ${file.name}`}
+                  disabled={busy}
+                  onClick={() => {
+                    setFiles(files.filter((_, position) => index !== position));
+                    setError("");
+                  }}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="input-empty">
+            No supporting documents have been added.
+          </p>
+        )}
+      </section>
       <div className="new-run-actions">
         <button
           className="button primary"
           onClick={() => void submit()}
-          disabled={busy}
+          disabled={busy || !markup}
         >
           {busy ? (
             <span className="spinner" />

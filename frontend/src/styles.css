@@ -1062,7 +1062,13 @@ tbody tr:last-child td {
 .new-run-page {
   max-width: 880px;
 }
-.supporting-dropzone {
+.upload-section {
+  margin-top: 24px;
+}
+.upload-section h2 {
+  margin: 0 0 12px;
+}
+.document-dropzone {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -1073,10 +1079,10 @@ tbody tr:last-child td {
   border-radius: 6px;
   text-align: center;
 }
-.supporting-dropzone.is-dragging {
+.document-dropzone.is-dragging {
   background: var(--color-highlight);
 }
-.supporting-dropzone > p {
+.document-dropzone > p {
   margin: 0;
 }
 .new-run-actions {

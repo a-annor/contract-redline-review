@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request, send } from "./api";
 import type { Actor, Config, MatterInput, Run, RunDetail } from "./types";
 import { ErrorBanner, Loading } from "./ui";
-import { NewRunDialog, SupportingDocumentsPage } from "./NewRun";
-import type { NewRunDraft } from "./NewRun";
+import { NewRunDialog, UploadDocumentsPage } from "./NewRun";
+import type { CurrentMarkup, NewRunDraft } from "./NewRun";
 import { MatterReview } from "./MatterReview";
 import { Overview } from "./Overview";
 import { RunList } from "./RunList";
@@ -87,6 +87,7 @@ export default function App() {
   const [newRun, setNewRun] = useState(newRunStep);
   const [draft, setDraft] = useState<NewRunDraft | null>(null);
   const activeDraft = useRef<NewRunDraft | null>(null);
+  const [markup, setMarkup] = useState<CurrentMarkup>(null);
   const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
   const startingReview = useRef(false);
   const [reviewStarting, setReviewStarting] = useState(false);
@@ -252,6 +253,7 @@ export default function App() {
   const resetDraft = useCallback(() => {
     activeDraft.current = null;
     setDraft(null);
+    setMarkup(null);
     setSupportingFiles([]);
   }, []);
   const closeNewRun = useCallback(() => {
@@ -298,10 +300,14 @@ export default function App() {
     window.location.hash = "new";
     setNewRun("setup");
   };
-  const openSupportingDocuments = (next: NewRunDraft) => {
+  const openUploadDocuments = (next: NewRunDraft, useDemo: boolean) => {
     const previous = activeDraft.current;
     const sameMatter = previous?.matter.matter_id === next.matter.matter_id;
     if (!sameMatter) setSupportingFiles([]);
+    setMarkup((previousMarkup) => {
+      if (useDemo) return "demo";
+      return sameMatter && previousMarkup !== "demo" ? previousMarkup : null;
+    });
     const selected =
       sameMatter &&
       previous.title === next.title &&
@@ -314,7 +320,7 @@ export default function App() {
     setNewRun("documents");
   };
   const startReview = async (selected: NewRunDraft) => {
-    if (startingReview.current) return;
+    if (startingReview.current || !markup) return;
     startingReview.current = true;
     setReviewStarting(true);
     const initiatingSession = sessionToken.current;
@@ -325,11 +331,15 @@ export default function App() {
         actor_id: actor.id,
       };
       let created: RunDetail;
-      if (supportingFiles.length) {
+      if (markup !== "demo" || supportingFiles.length) {
         const form = new FormData();
         for (const [key, value] of Object.entries(fields)) form.set(key, value);
+        if (markup !== "demo") form.set("markup", markup);
         for (const file of supportingFiles) form.append("files", file);
-        created = await request<RunDetail>("/runs/with-supporting-documents", {
+        const path = markup === "demo"
+          ? "/runs/with-supporting-documents"
+          : "/runs/with-documents";
+        created = await request<RunDetail>(path, {
           method: "POST",
           headers: { "X-Verity-Upload": "1" },
           body: form,
@@ -454,8 +464,10 @@ export default function App() {
         {overview && actor.role === "GC" ? (
           <Overview actorId={actor.id} back={home} />
         ) : newRun === "documents" && draft && actor.role === "CC" ? (
-          <SupportingDocumentsPage
+          <UploadDocumentsPage
             matter={draft.matter}
+            markup={markup}
+            setMarkup={setMarkup}
             files={supportingFiles}
             setFiles={setSupportingFiles}
             busy={reviewStarting}
@@ -515,7 +527,7 @@ export default function App() {
             matters={matters}
             draft={draft}
             close={closeNewRun}
-            next={openSupportingDocuments}
+            next={openUploadDocuments}
           />
         )}
       </main>
