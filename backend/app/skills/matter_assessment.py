@@ -318,6 +318,12 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
         trace.update(retrieval_mode=retrieval_mode, evidence_passages=len(evidence),
                      available_passages=len(context['evidence']))
         selection = AssessmentSelection.model_validate(body)
+        for clause in selection.clauses:
+            # An ordinary acceptance by Commercial Counsel needs no escalation.
+            if (clause.recommendation == 'accept'
+                    and clause.classification in {'within_standard', 'within_fallback'}
+                    and clause.approval_roles == ['CC']):
+                clause.approval_roles = []
         output, errors = attach_source_text(selection, evidence, aliases)
         if inputs.matter.cover_note.strip() and not output.cover_note_findings:
             errors.append('Return the cover-note assessment as findings, with a citation on each finding.')

@@ -70,6 +70,30 @@ def test_missing_key_preserves_extraction_for_retry(review, monkeypatch):
     assert store.get(run_id)['status'] == 'ready'
 
 
+@pytest.mark.parametrize(('recommendation', 'roles', 'status'), [
+    ('accept', ['CC'], 'ready'),
+    ('accept', ['CC', 'GC'], 'review_required'),
+    ('accept', ['UNKNOWN'], 'review_required'),
+    ('escalate', ['CC'], 'review_required'),
+])
+def test_counsel_acceptance_needs_no_escalation(review, monkeypatch, recommendation, roles, status):
+    settings, store, run_id, valid, _ = review
+    valid['clauses'][0].update(recommendation=recommendation, approval_roles=roles)
+
+    def respond(*args, task, **kwargs):
+        return (valid if task == 'assessment' else summary()), trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    pipeline.process_run(settings, store, run_id)
+    run = store.get(run_id)
+    assert run['status'] == status
+    if status == 'ready':
+        assert run['clauses'][0]['assessment']['approval_roles'] == []
+        assert [call['task'] for call in run['model_runs']] == ['assessment', 'summary']
+    else:
+        assert any('invalid escalation role' in error for error in run['validation_errors'])
+
+
 def test_invalid_assessment_has_one_correction_with_feedback(review, monkeypatch):
     settings, store, run_id, valid, _ = review
     requests = []
