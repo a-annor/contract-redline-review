@@ -1,0 +1,246 @@
+"""Reusable skill contracts, with synthetic model responses and no provider calls."""
+from copy import deepcopy
+
+import pytest
+
+from backend.app import model_client
+from backend.app.config import Settings
+from backend.app.models import MatterInput
+from backend.app.skills.document_intelligence import extract_matter
+from backend.app.skills.matter_assessment import AssessmentInput, assess_matter
+from backend.app.skills.sales_summary import SummaryInput, draft_sales_update
+from backend.app.store import Store
+from tests.test_workflow import ready_run
+
+
+@pytest.fixture(autouse=True)
+def forbid_live_generation(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Skill tests must explicitly stub model generation')
+    monkeypatch.setattr(model_client, 'generate', forbidden)
+
+
+@pytest.fixture
+def skill_inputs(tmp_path):
+    settings = Settings(root=tmp_path, state_dir=tmp_path / 'state')
+    # Reuse the policy-cited control fixture; only fixture construction needs a Store.
+    run = ready_run(Store(tmp_path / 'fixture.sqlite3'))
+    inputs = AssessmentInput.model_validate({
+        'current_date': run['current_date'], 'matter': run['matter'],
+        'amendments': run['amendments'], 'evidence': run['evidence'],
+    })
+    body = {
+        'clauses': [deepcopy(run['clauses'][0]['assessment'])],
+        'cover_note_assessment': 'Synthetic control fixture, not a legal accuracy result.',
+    }
+    return settings, inputs, body
+
+
+def test_document_intelligence_accepts_external_tracker_without_a_saved_run(tmp_path):
+    matter = MatterInput(
+        matter_id='EXTERNAL-NEW', merchant={'legal_name': 'External test merchant'}, deal={},
+        redlines=[{'redline_id': 'external-edit', 'clause_ref': '99.1',
+                   'original_text': 'Original words.', 'proposed_text': 'Changed words.'}],
+    )
+    first = extract_matter(matter, tmp_path, tmp_path / 'cache')
+    renamed = extract_matter(matter.model_copy(update={'matter_id': 'RENAMED-42'}),
+                             tmp_path, tmp_path / 'cache')
+    assert first.documents == renamed.documents == []
+    assert len(first.amendments) == len(renamed.amendments) == 1
+    assert first.amendments[0].model_dump() == renamed.amendments[0].model_dump()
+    amendment = first.amendments[0]
+    assert amendment.proposed_text == 'Changed words.'
+    sources = {e.id: e for e in first.evidence}
+    assert all(sources[ref].kind == 'tracker' for ref in amendment.evidence_ids)
+    assert any(e.locator == 'matter_id' and e.text == 'RENAMED-42' for e in renamed.evidence)
+
+
+def test_document_intelligence_reports_no_amendments_without_documents_or_tracker(tmp_path):
+    matter = MatterInput(matter_id='EMPTY-EXTERNAL', merchant={}, deal={})
+    result = extract_matter(matter, tmp_path, tmp_path / 'cache')
+    assert result.amendments == []
+    assert any('No amendments' in issue.message for issue in result.issues)
+
+
+def test_assessment_validates_real_policy_without_store(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {'task': 'assessment'}))
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    assert result.output.clauses[0].amendment_id == inputs.amendments[0].id
+    assert result.trace['task'] == 'assessment'
+    assert result.trace['retrieval_mode'] == 'references and keywords'
+    assert result.trace['evidence_passages'] <= result.trace['available_passages']
+
+
+def test_assessment_copies_exact_cited_passages_and_ignores_model_quotes(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    ref = {'evidence_id': 'fixture-source', 'quote': 'Unsupported model wording.'}
+    body['clauses'][0]['citations'][0] = ref
+    body['facts'] = [{'name': 'fixture fact', 'value': 'Test', 'citations': [{'evidence_id': 'fixture-source'}]}]
+    body['cover_note_citations'] = [{'evidence_id': 'fixture-source'}]
+
+    def generate(*args, schema, **kwargs):
+        assert set(schema['$defs']['PassageSelection']['properties']) == {'evidence_id'}
+        return body, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    source = next(e.text for e in inputs.evidence if e.id == 'fixture-source')
+    assert result.output.clauses[0].citations[0].quote == source
+    assert result.output.facts[0].citations[0].quote == source
+    assert result.output.cover_note_citations[0].quote == source
+
+
+def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    body['clauses'][0]['citations'][0]['evidence_id'] = 'unprovided-source'
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    result = assess_matter(settings, inputs)
+    assert result.output is not None
+    assert any('Unknown or unreadable evidence ID unprovided-source' in error for error in result.errors)
+    assert all(c.evidence_id != 'unprovided-source' for c in result.output.clauses[0].citations)
+
+
+def test_cover_note_findings_keep_their_own_source_links(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    sources = [item['evidence_id'] for item in body['clauses'][0]['citations'][:2]]
+    body.pop('cover_note_assessment')
+
+    def generate(*args, payload, **kwargs):
+        passages = {(item['source_id'], item['locator']): item['id'] for item in payload['evidence']}
+        aliases = {item.id: passages[item.source_id, item.locator] for item in inputs.evidence
+                   if item.id in sources}
+        body['cover_note_findings'] = [
+            {'text': f'Finding {index}', 'citations': [{'evidence_id': aliases[source]}]}
+            for index, source in enumerate(sources, 1)
+        ]
+        return body, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    assert result.output.cover_note_assessment == 'Finding 1\n\nFinding 2'
+    assert [[citation.evidence_id for citation in finding.citations]
+            for finding in result.output.cover_note_findings] == [[source] for source in sources]
+    assert {citation.evidence_id for citation in result.output.cover_note_citations} == set(sources)
+    assert result.output.cover_note_findings[0].citations[0].quote == next(
+        item.text for item in inputs.evidence if item.id == sources[0]
+    )
+
+
+def test_assessment_schema_failure_is_reviewable(skill_inputs, monkeypatch):
+    settings, inputs, _ = skill_inputs
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: ({'clauses': 'invalid'}, {}))
+    result = assess_matter(settings, inputs)
+    assert result.output is None
+    assert any(error.startswith('Output schema:') for error in result.errors)
+
+
+@pytest.mark.parametrize('status', ['needs_configuration', 'rate_limited', 'failed'])
+def test_assessment_preserves_operational_model_failure(skill_inputs, monkeypatch, status):
+    settings, inputs, _ = skill_inputs
+    failure = model_client.ModelError('Synthetic provider failure', status)
+    def generate(*args, **kwargs):
+        raise failure
+    monkeypatch.setattr(model_client, 'generate', generate)
+    with pytest.raises(model_client.ModelError) as caught:
+        assess_matter(settings, inputs)
+    assert caught.value is failure
+
+
+def test_assessment_exposes_correctable_model_failure(skill_inputs, monkeypatch):
+    settings, inputs, _ = skill_inputs
+    def generate(*args, **kwargs):
+        raise model_client.ModelError('Synthetic malformed model output', 'review_required')
+    monkeypatch.setattr(model_client, 'generate', generate)
+    result = assess_matter(settings, inputs)
+    assert result.output is None
+    assert result.errors == ['Synthetic malformed model output']
+
+
+def test_caller_can_correct_assessment_with_feedback_in_one_attempt_per_call(skill_inputs, monkeypatch):
+    settings, inputs, valid = skill_inputs
+    invalid = deepcopy(valid)
+    invalid['clauses'][0]['citations'][0]['evidence_id'] = 'unprovided-source'
+    calls = []
+    def generate(*args, payload, **kwargs):
+        calls.append(deepcopy(payload))
+        return (invalid if len(calls) == 1 else valid), {}
+    monkeypatch.setattr(model_client, 'generate', generate)
+    first = assess_matter(settings, inputs)
+    assert len(calls) == 1
+    assert first.errors
+    corrected = assess_matter(settings, inputs, feedback=first.errors)
+    assert len(calls) == 2
+    assert calls[1]['validation_feedback'] == first.errors
+    assert 'previous_output' not in calls[1]
+    assert corrected.errors == []
+
+
+def summary_inputs(assessment, body, *, next_step='ready_to_sign'):
+    return SummaryInput(
+        merchant=assessment.matter.merchant, next_step=next_step,
+        clauses=[{'clause_ref': assessment.amendments[0].clause_ref,
+                  'assessment': body['clauses'][0]}],
+        allowed_evidence_ids=[citation['evidence_id'] for citation in body['clauses'][0]['citations']],
+    )
+
+
+@pytest.mark.parametrize('sentence_count', [3, 5])
+def test_summary_accepts_supported_draft_with_unknown_next_step(skill_inputs, monkeypatch, sentence_count):
+    settings, assessment, body = skill_inputs
+    inputs = summary_inputs(assessment, body, next_step=None)
+    text = ' '.join(f'Synthetic sentence {index}.' for index in range(sentence_count))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (
+        {'text': text, 'evidence_ids': ['fixture-source', 'fixture-source']}, {'task': 'summary'}))
+    summary, trace = draft_sales_update(settings, inputs)
+    assert summary.text == text
+    assert summary.evidence_ids == ['fixture-source']
+    assert trace == {'task': 'summary'}
+
+
+@pytest.mark.parametrize('citation_case', ['missing', 'unknown', 'known_but_unused'])
+def test_summary_only_cites_evidence_used_by_validated_review(skill_inputs, monkeypatch, citation_case):
+    settings, assessment, body = skill_inputs
+    inputs = summary_inputs(assessment, body)
+    unused = next(e.id for e in assessment.evidence if e.id not in inputs.allowed_evidence_ids)
+    refs = {'missing': [], 'unknown': ['unknown-source'], 'known_but_unused': [unused]}[citation_case]
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (
+        {'text': 'First sentence. Second sentence. Third sentence.', 'evidence_ids': refs}, {}))
+    with pytest.raises(model_client.ModelError) as caught:
+        draft_sales_update(settings, inputs)
+    assert caught.value.status == 'review_required'
+
+
+@pytest.mark.parametrize('sentence_count', [2, 6])
+def test_summary_rejects_length_outside_brief(skill_inputs, monkeypatch, sentence_count):
+    settings, assessment, body = skill_inputs
+    inputs = summary_inputs(assessment, body)
+    text = ' '.join(f'Synthetic sentence {index}.' for index in range(sentence_count))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (
+        {'text': text, 'evidence_ids': ['fixture-source']}, {}))
+    with pytest.raises(model_client.ModelError, match='three to five sentences') as caught:
+        draft_sales_update(settings, inputs)
+    assert caught.value.status == 'review_required'
+
+
+def test_summary_schema_failure_remains_reviewable(skill_inputs, monkeypatch):
+    settings, assessment, body = skill_inputs
+    inputs = summary_inputs(assessment, body)
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: ({'text': None}, {}))
+    with pytest.raises(model_client.ModelError, match='Summary output needs correction') as caught:
+        draft_sales_update(settings, inputs)
+    assert caught.value.status == 'review_required'
+
+
+@pytest.mark.parametrize('sentence_count', [2, 6])
+def test_summary_rejects_out_of_bounds_length(skill_inputs, monkeypatch, sentence_count):
+    settings, assessment, body = skill_inputs
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (
+        {'text': ' '.join(f'Synthetic sentence {index}.' for index in range(sentence_count)),
+         'evidence_ids': ['fixture-source']}, {}))
+    with pytest.raises(model_client.ModelError, match='three to five') as caught:
+        draft_sales_update(settings, summary_inputs(assessment, body))
+    assert caught.value.status == 'review_required'

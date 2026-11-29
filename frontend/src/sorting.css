@@ -1,0 +1,13 @@
+.sort-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.sort-header:hover {
+  color: var(--color-link);
+}
