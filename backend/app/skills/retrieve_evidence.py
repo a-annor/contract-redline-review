@@ -1,5 +1,5 @@
 """Keep complete amendments and retrieve cited matter evidence before assessment."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 import re
 from pathlib import Path
 
@@ -13,8 +13,6 @@ POLICY_DEFINITION = re.compile(r'definition of [“"]([^”"]+)[”"]', re.I)
 INCORPORATION = re.compile(
     r'\b(?:incorporat\w*|order of precedence|prevails?|form(?:s|ing)? (?:an? )?(?:integral )?part of)\b', re.I,
 )
-WORDS = re.compile(r"[a-z][a-z\d'-]{2,}", re.I)
-STOP_WORDS = set('the and shall this that from they with such which have their each any party agreement proposed original merchant'.split())
 SHORT_SOURCE_CHARS = 6500
 
 
@@ -28,10 +26,6 @@ def _references(text):
 def _section(locator):
     match = NUMBER.match(locator)
     return match[0].split('.')[0] if match else None
-
-
-def _terms(text):
-    return {word for word in WORDS.findall(text.lower()) if word not in STOP_WORDS}
 
 
 def _query(amendment):
@@ -203,27 +197,13 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
                         if sibling['page'] == item['page']
                     ]
 
-    passages = {item['id']: f"{item['locator']}\n{item['text']}" for item in optional}
-    passages.update({item['id']: f"{item['locator']}\n{item['text']}" for group in long_sources for item in group})
+    groups = [group for group in [optional, *long_sources] if group]
+    passages = {item['id']: f"{item['locator']}\n{item['text']}" for group in groups for item in group}
     vectors = similarity_scores(queries, passages, state_dir)
-    keywords = {eid: _terms(text) for eid, text in passages.items()}
-    frequency = Counter(term for words in keywords.values() for term in words)
-    for index, query in enumerate(queries):
-        terms = _terms(query)
-        score = lambda eid: sum(1 / frequency[t] for t in terms & keywords[eid])
-        # Use both kinds of match for optional evidence. Direct references are
-        # already included and cannot be displaced by similarity ranking.
-        for group in [optional, *long_sources]:
-            ids = [item['id'] for item in group]
-            if not ids:
-                continue
-            lexical = max(ids, key=lambda eid: (score(eid), eid))
-            if score(lexical) > 0:
-                selected.update(nearby.get(lexical, [lexical]))
-            if vectors:
-                semantic = max(ids, key=lambda eid: (vectors[index].get(eid, -1), eid))
-                selected.update(nearby.get(semantic, [semantic]))
-    return [item for item in evidence if item['id'] in selected], MODEL_MODE if vectors else 'references and keywords'
-
-
-MODEL_MODE = 'references, keywords and local embeddings'
+    # Ranking adds to the evidence already included through direct links and document context.
+    for scores in vectors or []:
+        for group in groups:
+            best = max((item['id'] for item in group), key=lambda eid: (scores.get(eid, -1), eid))
+            selected.update(nearby.get(best, [best]))
+    mode = 'references and local embeddings' if vectors else 'references and document context'
+    return [item for item in evidence if item['id'] in selected], mode

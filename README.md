@@ -34,7 +34,7 @@ Setup creates a project-local `.venv`, installs pinned direct Python dependencie
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-`--warm-models` prepares Docling and downloads the local BGE Small English embeddings and Gemma tokenizer. Without those downloads, retrieval uses clause references and keywords and preflight token counts use an estimate. Models, evidence caches and SQLite state live under ignored `var/`.
+`--warm-models` prepares Docling and downloads the local BGE Small English embeddings and Gemma tokenizer. If the embedding weights are unavailable, retrieval uses direct links and document context. Without the tokenizer, preflight token counts use an estimate. Models, evidence caches and SQLite state live under ignored `var/`.
 
 ### Model configuration
 

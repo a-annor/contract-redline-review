@@ -69,7 +69,7 @@ def test_assessment_validates_real_policy_without_store(skill_inputs, monkeypatc
     assert result.errors == []
     assert result.output.clauses[0].amendment_id == inputs.amendments[0].id
     assert result.trace['task'] == 'assessment'
-    assert result.trace['retrieval_mode'] == 'references and keywords'
+    assert result.trace['retrieval_mode'] == 'references and document context'
     assert result.trace['evidence_passages'] <= result.trace['available_passages']
 
 
