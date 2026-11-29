@@ -7,18 +7,33 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from google import genai
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Whitespace
 from backend.app import model_client
 from backend.app.config import Settings
-from backend.app.model_client import count_prompt, generate, ModelError
+from backend.app.model_client import generate, ModelError
 
 class Config:
-    state_dir = None
+    root = None
 
     def __init__(self, **overrides):
         self.values={'provider':'google','key':'local-test-key','model':'gemma-4-31b-it',
                      'assessment_effort':'high','summary_effort':'low',**overrides}
         self.values.setdefault('summary_model', self.values['model'])
     def model_config(self): return self.values
+
+
+@pytest.fixture(autouse=True)
+def local_tokenizer(tmp_path, monkeypatch):
+    # Use the production tokenizer library with a small offline fixture.
+    path = tmp_path / model_client.GEMMA_TOKENIZER_PATH
+    path.parent.mkdir(parents=True)
+    tokenizer = Tokenizer(WordLevel({'[UNK]': 0}, unk_token='[UNK]'))
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.save(str(path))
+    monkeypatch.setattr(Config, 'root', tmp_path)
+    return path
 
 
 def stub_gemma(monkeypatch, generate_content):
@@ -51,8 +66,7 @@ def test_google_gemini_uses_native_schema(monkeypatch):
     assert observed['generation_config'] == {'thinking_level': 'low', 'max_output_tokens': 1600}
     assert 'tools' not in observed
     assert trace['model'] == model
-    assert trace['preflight_input_tokens'] > 0
-    assert trace['preflight_count_method'] == 'byte_estimate'
+    assert 'preflight_input_tokens' not in trace
     assert 'key' not in trace
 
 
@@ -67,12 +81,20 @@ def test_preflight_budget_includes_schema_and_stops_before_provider(monkeypatch)
     assert caught.value.retry_delay is None
 
 
-def test_native_schema_is_included_in_preflight_count():
-    plain, _ = count_prompt(None, 'gemini-test', 'Review.', 'Short passage.', None)
-    with_schema, method = count_prompt(None, 'gemini-test', 'Review.', 'Short passage.',
-                                       {'description': 'One more instruction.'})
-    assert with_schema > plain
-    assert method == 'byte_estimate'
+def test_missing_gemma_tokenizer_reports_setup_before_network(monkeypatch, local_tokenizer):
+    local_tokenizer.unlink()
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: pytest.fail('must stop before network'))
+    with pytest.raises(ModelError, match=r'Run \./scripts/setup\.sh') as caught:
+        generate(Config(), instructions='Review.', payload={}, schema={}, task='assessment')
+    assert caught.value.status == 'needs_configuration'
+
+
+def test_gemini_rejects_limits_that_require_a_local_count(monkeypatch):
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: pytest.fail('must stop before network'))
+    config = Config(model='gemini-test', assessment_token_budget='120')
+    with pytest.raises(ModelError, match='Local token limits require a Gemma 4 model') as caught:
+        generate(config, instructions='Review.', payload={}, schema={}, task='assessment')
+    assert caught.value.status == 'needs_configuration'
 
 
 @pytest.mark.parametrize('task, level, limit', [('assessment', 'high', 16000), ('summary', 'minimal', 1600)])
@@ -106,6 +128,8 @@ def test_google_ai_studio_gemma_uses_generate_content(monkeypatch, task, level, 
     assert trace['provider'] == 'google'
     assert trace['model'] == model
     assert trace['reasoning_effort'] == level
+    assert trace['preflight_input_tokens'] > 0
+    assert trace['preflight_count_method'] == 'gemma_tokenizer'
     assert trace['usage']['prompt_token_count'] == 50
 
 
@@ -234,7 +258,7 @@ def test_large_retry_waits_for_the_local_token_window_even_after_503(monkeypatch
 
     monkeypatch.setattr(model_client, '_input_windows', {})
     monkeypatch.setattr(model_client, 'time', SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
-    monkeypatch.setattr(model_client, 'count_prompt', lambda *args: (12_827, 'fixture'))
+    monkeypatch.setattr(model_client, 'count_prompt', lambda *args: 12_827)
     stub_gemma(monkeypatch, generate_content)
     config = Config(assessment_tokens_per_minute='16000')
     with pytest.raises(ModelError) as caught:

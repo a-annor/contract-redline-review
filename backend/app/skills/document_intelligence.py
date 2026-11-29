@@ -46,7 +46,8 @@ def _flatten(value: dict[str, Any], prefix: str = ""):
 
 def _evidence(source_id: str, name: str, locator: str, text: str, kind: str,
               digest: str, *, filename: str | None = None, page: int | None = None,
-              method: str = "native", pdf_box: dict | None = None) -> Evidence:
+              method: str = "native", pdf_box: dict | None = None,
+              section_heading: bool = False) -> Evidence:
     origin = pdf_box.get("coord_origin") if pdf_box else None
     bounds = [pdf_box[key] for key in ("l", "t", "r", "b")] if origin in {"TOPLEFT", "BOTTOMLEFT"} else None
     return Evidence(
@@ -54,6 +55,7 @@ def _evidence(source_id: str, name: str, locator: str, text: str, kind: str,
         source_name=name, locator=locator, text=text, kind=kind,
         source_hash=digest, filename=filename, page=page, extraction_method=method,
         bbox=bounds, bbox_origin=origin if bounds is not None else None,
+        section_heading=section_heading,
     )
 
 
@@ -261,6 +263,7 @@ def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path,
                             document.document_id, path.name, f"page {page['page']}", passage["text"],
                             document.type, digest, filename=document.filename, page=page["page"],
                             method=parsed["method"], pdf_box=passage.get("bbox"),
+                            section_heading=passage.get("label") in {"section_header", "title"},
                         ))
                 if parsed["status"] != "success":
                     output.issues.append(_issue(document.document_id,

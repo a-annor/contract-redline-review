@@ -1,5 +1,6 @@
 """Keep complete amendments and retrieve cited matter evidence before assessment."""
 from collections import defaultdict
+from collections.abc import Iterable
 import re
 from pathlib import Path
 
@@ -14,6 +15,10 @@ INCORPORATION = re.compile(
     r'\b(?:incorporat\w*|order of precedence|prevails?|form(?:s|ing)? (?:an? )?(?:integral )?part of)\b', re.I,
 )
 SHORT_SOURCE_CHARS = 6500
+
+
+def requires_full_attachment_review(proposals: Iterable[str]) -> bool:
+    return any(INCORPORATION.search(text) for text in proposals)
 
 
 def _references(text):
@@ -139,7 +144,7 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
         item for item in evidence if item['kind'] == 'baseline'
     ]))
     cover_note = context['matter'].get('cover_note', '').strip()
-    imported_terms = any(INCORPORATION.search(a['proposed_text']) for a in amendments)
+    imported_terms = requires_full_attachment_review(a['proposed_text'] for a in amendments)
     if cover_note:
         related.update(_references(cover_note))
     selected = current_ids | _policy_ids(evidence, related, changed_definitions, queries,

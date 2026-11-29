@@ -369,8 +369,12 @@ export function MatterReview({
               ? "The draft needs correction. The review service reached its usage limit before it could finish."
               : "The review service reached its usage limit. Your documents are saved."
             : run.status === "review_required"
-              ? "Verity couldn’t verify the review. Your documents are saved."
-              : "The review service couldn’t finish. Your documents are saved. Try again later."}{" "}
+              ? run.error.includes("could not be read in full")
+                ? "A required attachment could not be read in full. Check the original and retry."
+                : "Verity couldn’t verify the review. Your documents are saved."
+              : run.status === "needs_configuration"
+                ? `${processingProblem(run.error)} Your documents are saved.`
+                : "The review service couldn’t finish. Your documents are saved. Try again later."}{" "}
           <button
             className="inline-alert-action"
             onClick={() => {
@@ -819,8 +823,15 @@ function processingEvent(event: Event): ProcessingEntry {
   const group =
     typeof data.batch === "number" && typeof data.batches === "number"
       ? `Group ${data.batch} of ${data.batches}`
-      : "";
-  const task = data.task === "summary" ? "Deal summary" : "Review";
+      : typeof data.part === "number" && typeof data.parts === "number"
+        ? `Part ${data.part} of ${data.parts}`
+        : "";
+  const task =
+    data.task === "summary"
+      ? "Deal summary"
+      : data.task === "attachment_review"
+        ? "Attachment review"
+        : "Review";
   const errors = Array.isArray(data.errors)
     ? data.errors.filter((item): item is string => typeof item === "string")
     : [];
@@ -846,7 +857,10 @@ function processingEvent(event: Event): ProcessingEntry {
       };
     case "model_completed":
       return {
-        title: "Review draft received",
+        title:
+          data.task === "attachment_review"
+            ? "Attachment section reviewed"
+            : "Review draft received",
         description: [group, attempt].filter(Boolean).join(" · "),
         modelSize,
       };
@@ -929,7 +943,13 @@ function reviewCheckLabel(error: string, run: RunDetail): string {
 }
 
 function processingProblem(reason: string): string {
-  if (/exceeds the model’s input allowance/i.test(reason))
+  if (/install the Gemma tokenizer/i.test(reason))
+    return "The review setup is missing a required tokenizer. Ask your workspace administrator to run setup again.";
+  if (/local token limits require a Gemma 4 model/i.test(reason))
+    return "The current model cannot use this workspace’s token settings. Ask your workspace administrator to check the setup.";
+  if (/could not be read in full/i.test(reason))
+    return "A required attachment could not be read in full. Check the original and retry.";
+  if (/exceeds the (?:model’s input|assessment) allowance/i.test(reason))
     return "The clauses need more evidence than the review service can handle together.";
   if (/quota|\blimit\b/i.test(reason))
     return "The review service reached its usage limit.";

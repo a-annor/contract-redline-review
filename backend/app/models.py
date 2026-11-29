@@ -62,6 +62,7 @@ class Evidence(BaseModel):
     bbox: list[float] | None = None
     bbox_origin: Literal['BOTTOMLEFT', 'TOPLEFT'] | None = None
     extraction_method: str = 'native'
+    section_heading: bool = False
 
 class Revision(BaseModel):
     type: str

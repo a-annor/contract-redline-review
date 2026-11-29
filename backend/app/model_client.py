@@ -18,6 +18,7 @@ MAX_RETRY_DELAY = 60
 TOKEN_WINDOW_SECONDS = 60
 GEMMA_TOKENIZER_REPO = 'google/gemma-4-31B-it'
 GEMMA_TOKENIZER_REVISION = 'f9f0d37ca6118564faf96f6e3b7154841d074b4b'
+GEMMA_TOKENIZER_PATH = Path('var/models/gemma/tokenizer.json')
 _input_windows = {}
 _input_window_lock = Lock()
 
@@ -125,10 +126,11 @@ def _json_instructions(instructions: str, schema: dict) -> str:
     return instructions + '\nReturn one raw JSON object matching this schema, with no surrounding prose:\n' + schema_text
 
 
-def warm_gemma_tokenizer(state_dir: Path):
+def warm_gemma_tokenizer(root: Path):
     from huggingface_hub import hf_hub_download
-    hf_hub_download(GEMMA_TOKENIZER_REPO, 'tokenizer.json', revision=GEMMA_TOKENIZER_REVISION,
-                    token=False, local_dir=state_dir / 'models' / 'gemma')
+    path = root / GEMMA_TOKENIZER_PATH
+    hf_hub_download(GEMMA_TOKENIZER_REPO, path.name, revision=GEMMA_TOKENIZER_REVISION,
+                    token=False, local_dir=path.parent)
 
 
 @lru_cache(maxsize=2)
@@ -139,23 +141,16 @@ def _gemma_tokenizer(path: Path):
     return Tokenizer.from_file(str(path))
 
 
-def count_prompt(state_dir: Path | None, model: str, system: str, content: str,
-                 native_schema: dict | None) -> tuple[int, str]:
-    parts = [system, content]
-    if native_schema is not None:
-        parts.append(json.dumps(native_schema, ensure_ascii=False, separators=(',', ':')))
-    # Count every prompt component and allow for chat framing. Providers report
-    # their own billed count after generation because server-side framing can vary.
+def count_prompt(root: Path, system: str, content: str) -> int:
+    try:
+        tokenizer = _gemma_tokenizer(root / GEMMA_TOKENIZER_PATH)
+    except FileNotFoundError:
+        raise ModelError('Run ./scripts/setup.sh to install the Gemma tokenizer, then retry.',
+                         'needs_configuration') from None
+    # The provider adds chat framing around the instructions and input.
     framing = 16
-    if state_dir is not None and model.startswith('gemma-4-'):
-        try:
-            tokenizer = _gemma_tokenizer(state_dir / 'models' / 'gemma' / 'tokenizer.json')
-        except FileNotFoundError:
-            pass
-        else:
-            return framing + sum(len(tokens.ids) for tokens in tokenizer.encode_batch(
-                parts, add_special_tokens=False)), 'gemma_tokenizer'
-    return framing + sum(math.ceil(len(part.encode('utf-8')) / 3) for part in parts), 'byte_estimate'
+    return framing + sum(len(tokens.ids) for tokens in tokenizer.encode_batch(
+        [system, content], add_special_tokens=False))
 
 
 def _input_limit(value: str | None, variable: str) -> int | None:
@@ -171,6 +166,9 @@ def _request_limits(config: dict, task: str) -> tuple[int | None, int | None]:
     same_model = task == 'assessment' or config['summary_model'] == config['model']
     per_minute = _input_limit(config.get('assessment_tokens_per_minute'), 'ASSESSMENT_INPUT_TOKENS_PER_MINUTE') if same_model else None
     allowance = min((limit for limit in (budget, per_minute) if limit is not None), default=None)
+    model = config['model'] if task == 'assessment' else config['summary_model']
+    if allowance is not None and not model.startswith('gemma-4-'):
+        raise ModelError('Local token limits require a Gemma 4 model.', 'needs_configuration')
     return allowance, per_minute
 
 
@@ -179,18 +177,16 @@ def assessment_allowance(settings: Settings) -> int | None:
     return allowance
 
 
-def _format_request(state_dir: Path | None, model: str, instructions: str, payload: dict, schema: dict):
+def _format_request(model: str, instructions: str, payload: dict, schema: dict) -> tuple[str, str]:
     content = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
-    is_gemma = model.startswith('gemma-4-')
-    system = _json_instructions(instructions, schema) if is_gemma else instructions
-    tokens, method = count_prompt(state_dir, model, system, content, None if is_gemma else schema)
-    return system, content, {'preflight_input_tokens': tokens, 'preflight_count_method': method}
+    system = _json_instructions(instructions, schema) if model.startswith('gemma-4-') else instructions
+    return system, content
 
 
 def assessment_input_tokens(settings: Settings, *, instructions: str, payload: dict, schema: dict) -> int:
     model = settings.model_config()['model']
-    _, _, metrics = _format_request(settings.state_dir, model, instructions, payload, schema)
-    return metrics['preflight_input_tokens']
+    system, content = _format_request(model, instructions, payload, schema)
+    return count_prompt(settings.root, system, content)
 
 
 def generate(settings: Settings, *, instructions: str, payload: dict, schema: dict, task: str):
@@ -201,18 +197,21 @@ def generate(settings: Settings, *, instructions: str, payload: dict, schema: di
     effort = config['assessment_effort'] if task == 'assessment' else config['summary_effort']
     output_limit = 16000 if task == 'assessment' else 1600
     is_gemma = model.startswith('gemma-4-')
-    system, content, request_metrics = _format_request(settings.state_dir, model, instructions, payload, schema)
-    prompt_tokens = request_metrics['preflight_input_tokens']
+    system, content = _format_request(model, instructions, payload, schema)
     allowance, per_minute = _request_limits(config, task)
-    if allowance is not None and prompt_tokens > allowance:
-        error = ModelError(f'This review needs about {prompt_tokens:,} input tokens. The configured allowance is '
-                           f'{allowance:,}. Ask your Verity administrator to check the model limit.',
-                           'needs_configuration')
-        error.request_metrics = request_metrics
-        raise error
-    if per_minute is not None:
-        wait = _pace_input(config['key'], model, prompt_tokens, per_minute)
-        request_metrics['preflight_wait_seconds'] = wait
+    request_metrics = {}
+    if is_gemma:
+        prompt_tokens = count_prompt(settings.root, system, content)
+        request_metrics = {'preflight_input_tokens': prompt_tokens, 'preflight_count_method': 'gemma_tokenizer'}
+        if allowance is not None and prompt_tokens > allowance:
+            error = ModelError(f'This review needs about {prompt_tokens:,} input tokens. The configured allowance is '
+                               f'{allowance:,}. Ask your Verity administrator to check the model limit.',
+                               'needs_configuration')
+            error.request_metrics = request_metrics
+            raise error
+        if per_minute is not None:
+            wait = _pace_input(config['key'], model, prompt_tokens, per_minute)
+            request_metrics['preflight_wait_seconds'] = wait
     start = time.monotonic()
     try:
         from google import genai

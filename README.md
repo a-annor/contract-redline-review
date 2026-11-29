@@ -34,7 +34,7 @@ Setup creates a project-local `.venv`, installs pinned direct Python dependencie
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-`--warm-models` prepares Docling and downloads the local BGE Small English embeddings and Gemma tokenizer. If the embedding weights are unavailable, retrieval uses direct links and document context. Without the tokenizer, preflight token counts use an estimate. Models, evidence caches and SQLite state live under ignored `var/`.
+Setup downloads the pinned Gemma tokenizer for local token counting. `--warm-models` also prepares Docling and downloads the local BGE Small English embeddings. If the embedding weights are unavailable, retrieval uses direct links and document context. Models, evidence caches and SQLite state live under ignored `var/`.
 
 ### Model configuration
 
@@ -50,7 +50,9 @@ Each model task allows up to three calls for temporary failures, with one correc
 
 The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
 
-For projects with tight quotas, two optional settings control how Verity sends assessment requests. `ASSESSMENT_INPUT_TOKEN_BUDGET` limits the size of one request by grouping related clauses. `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` sets a local per-minute limit, so Verity can wait between requests or retries. Use your project’s allowance in AI Studio when setting either value.
+For Gemma 4 projects with tight quotas, two optional settings control how Verity sends assessment requests. `ASSESSMENT_INPUT_TOKEN_BUDGET` limits the size of one request by grouping related clauses. `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` sets a local per-minute limit, so Verity can wait between requests or retries. Use your project’s allowance in AI Studio when setting either value.
+
+If an amendment requires a full review of a supporting PDF and its linked clauses exceed the input limit, Verity checks the attachment in sections first. The matter assessment uses those findings and their original source passages. A failed or unreadable required section keeps the review incomplete.
 
 `CURRENT_DATE` defaults to **4 November 2026**, the exercise’s assessment date.
 
