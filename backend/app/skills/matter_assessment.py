@@ -148,12 +148,11 @@ def _passage_payload(item: dict, matter: dict) -> dict:
 
 def _assessment_payload(settings, inputs, feedback=None):
     context = inputs.model_dump(mode='json')
-    evidence, retrieval_mode = select_evidence(context, settings.state_dir)
+    evidence, retrieval_mode = select_evidence(context, settings.state_dir, reviewed_pdf_ids=inputs.reviewed_pdf_ids)
     if inputs.reviewed_pdf_ids:
         cited = {eid for finding in inputs.attachment_findings for eid in finding.evidence_ids}
-        retained = {item['id'] for item in evidence if item['source_id'] not in inputs.reviewed_pdf_ids}
-        evidence = [item for item in context['evidence'] if item['id'] in retained or item['id'] in cited
-                    or (item['source_id'] in inputs.reviewed_pdf_ids and item['page'] == 1)]
+        retained = {item['id'] for item in evidence} | cited
+        evidence = [item for item in context['evidence'] if item['id'] in retained]
         retrieval_mode += ' with section review'
     catalog = policy_catalog(evidence)
     matter = inputs.matter.model_dump(mode='json', exclude={'redlines', 'cover_note', 'other_context'})

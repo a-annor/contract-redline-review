@@ -130,8 +130,10 @@ def _policy_ids(evidence, related, changed_definitions, amendment_queries, *, br
     return selected
 
 
-def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
+def select_evidence(context: dict, state_dir: Path, *,
+                    reviewed_pdf_ids: set[str] | None = None) -> tuple[list[dict], str]:
     evidence, amendments = context['evidence'], context['amendments']
+    reviewed_pdf_ids = reviewed_pdf_ids or set()
     current_ids = {eid for amendment in amendments for eid in amendment['evidence_ids']}
     source_ids = {item['source_id'] for item in evidence if item['id'] in current_ids and item['kind'] == 'docx'}
     locations = [_location(a) for a in amendments]
@@ -181,9 +183,11 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
 
     long_sources = []
     nearby = {}
-    for items in documents.values():
-        # Imported terms need a whole-document conflict check, including annexes.
-        if imported_terms or sum(len(item['text']) for item in items) <= SHORT_SOURCE_CHARS:
+    for source_id, items in documents.items():
+        # PDFs already checked in sections need only the usual anchors and matches here.
+        if source_id not in reviewed_pdf_ids and (
+            imported_terms or sum(len(item['text']) for item in items) <= SHORT_SOURCE_CHARS
+        ):
             selected.update(item['id'] for item in items)
         else:
             # Keep opening and closing pages for parties, dates and signatures.

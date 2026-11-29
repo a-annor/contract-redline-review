@@ -205,7 +205,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             assert attempt['batch'] == 2 and attempt['http_status'] == 429 and attempt['quotas'] == ['daily']
 
 
-@pytest.mark.parametrize('outcome', ['ready', 'unreadable', 'rate_limited', 'uncited'])
+@pytest.mark.parametrize('outcome', ['ready', 'unreadable', 'rate_limited', 'uncited', 'invalid_section'])
 def test_oversized_required_pdf_is_read_by_section_before_assessment(review, monkeypatch, outcome):
     from backend.app import model_client
 
@@ -217,18 +217,18 @@ def test_oversized_required_pdf_is_read_by_section_before_assessment(review, mon
     amendment, = snapshot.amendments
     amendment.clause_ref = '11.2'
     amendment.proposed_text = 'The merchant terms apply and prevail over this Agreement.'
-    for number, text in enumerate(['Scope', 'Breach notifications', 'Restricts external notices.', 'Audit'], 1):
+    for number, text in enumerate(['Scope', 'Effective date', 'Restricts external notices.', 'Audit', 'Execution'], 1):
         snapshot.evidence.append(Evidence(
             id=f'paper-{number}', source_id='merchant-paper', kind='pdf', page=number,
             source_name='terms.pdf', locator=f'page {number}', text=text, section_heading=number != 3,
         ))
     if outcome == 'unreadable':
         snapshot.issues.append(ProcessingIssue(id='unreadable', source_id='merchant-paper',
-                                              message='No readable text on page 5.'))
+                                              message='No readable text on page 6.'))
 
     def count(*args, payload, **kwargs):
         if 'passages' in payload:
-            return len(payload['passages']) + len(payload.get('context', []))
+            return 2 + len(payload['passages']) + len(payload.get('context', []))
         return sum(item['source_id'] == 'merchant-paper' for item in payload['evidence'])
 
     scanned, assessments = [], []
@@ -243,6 +243,8 @@ def test_oversized_required_pdf_is_read_by_section_before_assessment(review, mon
             findings = [{'text': 'The attachment restricts notices.', 'evidence_ids': [item['id']],
                          'policy_refs': ['PB-09']}
                         for item in payload['passages'] if item['page'] == 3]
+            if findings and outcome == 'invalid_section':
+                findings[0]['evidence_ids'] = ['P999']
             return {'findings': findings}, trace(task)
         assessments.append(payload)
         finding, = payload['attachment_findings']
@@ -253,19 +255,23 @@ def test_oversized_required_pdf_is_read_by_section_before_assessment(review, mon
         return {'clauses': [clause]}, trace(task)
 
     monkeypatch.setenv('LLM_MODEL', 'gemma-4-31b-it')
-    monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '2')
+    monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '4')
     monkeypatch.setenv('ASSESSMENT_INPUT_TOKENS_PER_MINUTE', '')
+    monkeypatch.setattr('backend.app.skills.retrieve_evidence.similarity_scores',
+                        lambda *args: [{'paper-2': 1.0}])
     monkeypatch.setattr(model_client, 'assessment_input_tokens', count)
     monkeypatch.setattr(model_client, 'generate', respond)
     pipeline.process_run(settings, store, run_id)
 
     run = store.get(run_id)
     if outcome == 'ready':
-        assert run['status'] == 'ready' and scanned == [1, 2, 3, 4]
+        assert run['status'] == 'ready' and scanned == [1, 2, 3, 4, 5]
         assert len(assessments) == 1
+        passages = [item['locator'] for item in assessments[0]['evidence'] if item['source_id'] == 'merchant-paper']
+        assert passages == ['page 1', 'page 2', 'page 3', 'page 5']
         clause, = run['clauses']
         assert any(citation['evidence_id'] == 'paper-3' for citation in clause['assessment']['citations'])
-        assert {item['id'] for item in run['evidence']} >= {'paper-1', 'paper-2', 'paper-3', 'paper-4'}
+        assert {item['id'] for item in run['evidence']} >= {f'paper-{n}' for n in range(1, 6)}
     else:
         assert run['status'] == ('rate_limited' if outcome == 'rate_limited' else 'review_required')
         assert not run['clauses']

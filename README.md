@@ -46,7 +46,7 @@ GEMINI_API_KEY=your_key_here
 
 Use a [Google AI Studio API key](https://aistudio.google.com/api-keys) from a free-tier project and check its [active rate limits](https://aistudio.google.com/rate-limit). Google lists [Gemma 4 input and output as free](https://aistudio.google.com/docs/pricing#gemma-4). Verity validates the reply locally and uses thinking for assessments by default. Keep credentials in `.env` or the backend environment.
 
-Each model task allows up to three calls for temporary failures, with one correction for an invalid response. Verity respects Google’s retry timing. Use **Retry review** once the service is available. See [.env.example](.env.example) to change either Google model.
+Each model task allows up to three calls for temporary failures. The main assessment can use one of those calls to correct an invalid response. An invalid attachment section stops the review for inspection and retry. Verity respects Google’s retry timing. See [.env.example](.env.example) to change either Google model.
 
 The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
 
