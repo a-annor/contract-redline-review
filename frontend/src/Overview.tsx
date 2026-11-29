@@ -156,9 +156,7 @@ export function Overview({
                 <div className="gc-total">
                   <span>Average turnaround</span>
                   <strong>
-                    {data.turnaround.review.average_seconds === null
-                      ? "-"
-                      : duration(data.turnaround.review.average_seconds)}
+                    {formatTurnaround(data.turnaround.review.average_seconds)}
                   </strong>
                 </div>
               </div>
@@ -258,14 +256,23 @@ export function Overview({
   );
 }
 
-function duration(seconds: number | null): string {
-  if (seconds === null) return "Not recorded";
-  if (seconds < 60) return "Less than 1 min";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ${minutes % 60}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+function formatTurnaround(seconds: number | null): string {
+  if (seconds === null) return "-";
+  const secondsOnly = seconds.toFixed(2);
+  if (Number(secondsOnly) < 60) {
+    return `${secondsOnly} ${secondsOnly === "1.00" ? "sec" : "secs"}`;
+  }
+  const total = Math.round(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const remainder = total % 60;
+  const parts: string[] = [];
+  if (hours) parts.push(`${hours} ${hours === 1 ? "hr" : "hrs"}`);
+  if (minutes) parts.push(`${minutes} ${minutes === 1 ? "min" : "mins"}`);
+  if (remainder) {
+    parts.push(`${remainder} ${remainder === 1 ? "sec" : "secs"}`);
+  }
+  return parts.join(" ");
 }
 const chartLayout = { height: 360, left: 36, right: 18, top: 22, bottom: 58 };
 
