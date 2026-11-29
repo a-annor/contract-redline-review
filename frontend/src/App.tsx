@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, request, send } from "./api";
 import type { Actor, Config, MatterInput, Run, RunDetail } from "./types";
 import { ErrorBanner, Loading } from "./ui";
-import { NewRun } from "./NewRun";
+import { NewRunDialog, SupportingDocumentsPage } from "./NewRun";
+import type { NewRunDraft } from "./NewRun";
 import { MatterReview } from "./MatterReview";
 import { Overview } from "./Overview";
 import { RunList } from "./RunList";
@@ -53,6 +54,11 @@ function selectedEscalationId() {
     return null;
   }
 }
+function newRunStep() {
+  if (window.location.hash === "#new") return "setup";
+  if (window.location.hash === "#new/documents") return "documents";
+  return null;
+}
 function savedSession(): Session | null {
   try {
     const value = JSON.parse(localStorage.getItem(sessionKey) ?? "null");
@@ -76,7 +82,12 @@ export default function App() {
   const [focusedEscalationId, setFocusedEscalationId] = useState<string | null>(
     selectedEscalationId,
   );
-  const [newRun, setNewRun] = useState(window.location.hash === "#new");
+  const [newRun, setNewRun] = useState(newRunStep);
+  const [draft, setDraft] = useState<NewRunDraft | null>(null);
+  const activeDraft = useRef<NewRunDraft | null>(null);
+  const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
+  const startingReview = useRef(false);
+  const [reviewStarting, setReviewStarting] = useState(false);
   const [overview, setOverview] = useState(
     window.location.hash === "#overview",
   );
@@ -128,7 +139,7 @@ export default function App() {
     const onHash = () => {
       setRunId(selectedId());
       setFocusedEscalationId(selectedEscalationId());
-      setNewRun(window.location.hash === "#new");
+      setNewRun(newRunStep());
       setOverview(window.location.hash === "#overview");
     };
     window.addEventListener("hashchange", onHash);
@@ -227,11 +238,21 @@ export default function App() {
       config &&
       ((newRun && actor.role !== "CC") || (overview && actor.role !== "GC"))
     ) {
-      setNewRun(false);
+      setNewRun(null);
       setOverview(false);
       window.location.hash = "";
     }
   }, [config, newRun, overview, actor.role]);
+  const resetDraft = useCallback(() => {
+    activeDraft.current = null;
+    setDraft(null);
+    setSupportingFiles([]);
+  }, []);
+  const closeNewRun = useCallback(() => {
+    resetDraft();
+    setNewRun(null);
+    window.location.hash = "";
+  }, [resetDraft]);
   const archiveRun = async (run: Run) => {
     setError("");
     try {
@@ -253,7 +274,8 @@ export default function App() {
   const openRun = (id: string, submissionId?: string) => {
     setFocusedEscalationId(submissionId ?? null);
     setOverview(false);
-    setNewRun(false);
+    setNewRun(null);
+    resetDraft();
     if (id !== runId) setDetail(null);
     window.location.hash = `runs/${encodeURIComponent(id)}${submissionId ? `/escalations/${encodeURIComponent(submissionId)}` : ""}`;
     setRunId(id);
@@ -261,17 +283,76 @@ export default function App() {
   };
   const openOverview = () => {
     setOverview(true);
-    setNewRun(false);
+    setNewRun(null);
     window.location.hash = "overview";
   };
   const startNewRun = () => {
+    resetDraft();
     setOverview(false);
     window.location.hash = "new";
-    setNewRun(true);
+    setNewRun("setup");
+  };
+  const openSupportingDocuments = (next: NewRunDraft) => {
+    const previous = activeDraft.current;
+    const sameMatter = previous?.matter.matter_id === next.matter.matter_id;
+    if (!sameMatter) setSupportingFiles([]);
+    const selected =
+      sameMatter &&
+      previous.title === next.title &&
+      previous.titleEdited === next.titleEdited
+        ? previous
+        : next;
+    activeDraft.current = selected;
+    setDraft(selected);
+    window.location.hash = "new/documents";
+    setNewRun("documents");
+  };
+  const startReview = async (selected: NewRunDraft) => {
+    if (startingReview.current) return;
+    startingReview.current = true;
+    setReviewStarting(true);
+    const initiatingSession = sessionToken.current;
+    try {
+      const fields = {
+        title: selected.title,
+        matter_id: selected.matter.matter_id,
+        actor_id: actor.id,
+      };
+      let created: RunDetail;
+      if (supportingFiles.length) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(fields)) form.set(key, value);
+        for (const file of supportingFiles) form.append("files", file);
+        created = await request<RunDetail>("/runs/with-supporting-documents", {
+          method: "POST",
+          headers: { "X-Verity-Upload": "1" },
+          body: form,
+        });
+      } else {
+        created = await send<RunDetail>("/runs", fields);
+      }
+      if (sessionToken.current !== initiatingSession) return;
+      setRuns((previous) => [
+        created,
+        ...previous.filter((run) => run.id !== created.id),
+      ]);
+      if (
+        activeDraft.current !== selected ||
+        window.location.hash !== "#new/documents"
+      ) {
+        return;
+      }
+      openRun(created.id);
+      setDetail(created);
+    } finally {
+      startingReview.current = false;
+      setReviewStarting(false);
+    }
   };
   const home = () => {
     setOverview(false);
-    setNewRun(false);
+    setNewRun(null);
+    resetDraft();
     window.location.hash = "";
     setRunId(null);
     setFocusedEscalationId(null);
@@ -292,11 +373,12 @@ export default function App() {
     setOverview(false);
     localStorage.removeItem(sessionKey);
     setSession(null);
-    setNewRun(false);
+    setNewRun(null);
+    resetDraft();
     setDetail(null);
     setError("");
   };
-  const updateDetail = (next: RunDetail) => {
+  const updateDetail = useCallback((next: RunDetail) => {
     setDetail((current) =>
       current?.id === next.id && !isOlderSnapshot(next, current)
         ? next
@@ -307,7 +389,7 @@ export default function App() {
         run.id === next.id && !isOlderSnapshot(next, run) ? next : run,
       ),
     );
-  };
+  }, []);
 
   if (!session)
     return (
@@ -365,28 +447,17 @@ export default function App() {
         {error && <ErrorBanner message={error} close={() => setError("")} />}
         {overview && actor.role === "GC" ? (
           <Overview actorId={actor.id} back={home} />
-        ) : newRun && actor.role === "CC" ? (
-          <NewRun
-            matters={matters}
-            actorId={actor.id}
-            close={home}
-            create={async (title, matter) => {
-              const initiatingSession = sessionToken.current;
-              const created = await send<RunDetail>("/runs", {
-                title,
-                matter,
-                actor_id: actor.id,
-              });
-              setRuns((previous) => [created, ...previous]);
-              if (
-                sessionToken.current !== initiatingSession ||
-                window.location.hash !== "#new"
-              )
-                return;
-              setNewRun(false);
-              openRun(created.id);
-              setDetail(created);
+        ) : newRun === "documents" && draft && actor.role === "CC" ? (
+          <SupportingDocumentsPage
+            matter={draft.matter}
+            files={supportingFiles}
+            setFiles={setSupportingFiles}
+            busy={reviewStarting}
+            back={() => {
+              window.location.hash = "new";
+              setNewRun("setup");
             }}
+            start={() => startReview(draft)}
           />
         ) : runId ? (
           detail ? (
@@ -416,6 +487,14 @@ export default function App() {
             open={openRun}
             create={startNewRun}
             archive={archiveRun}
+          />
+        )}
+        {newRun && (newRun === "setup" || !draft) && actor.role === "CC" && (
+          <NewRunDialog
+            matters={matters}
+            draft={draft}
+            close={closeNewRun}
+            next={openSupportingDocuments}
           />
         )}
       </main>

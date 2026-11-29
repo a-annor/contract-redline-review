@@ -1,5 +1,12 @@
 export type Recommendation = "accept" | "counter" | "escalate" | "reject";
 export type NextStep = "ready_to_sign" | "negotiate" | "escalate" | null;
+export type ReviewDecisionAction = NonNullable<NextStep>;
+export interface ReviewDecision {
+  action: ReviewDecisionAction;
+  reason: string;
+  actor_id: string;
+  version: number;
+}
 export interface Actor {
   id: string;
   name: string;
@@ -51,12 +58,12 @@ export interface Progress {
   required: number;
 }
 export type MatterStatus =
+  | "processing"
   | "ready_for_review"
   | "failed"
   | "in_progress"
   | "escalated"
   | "returned"
-  | "escalation_completed"
   | "negotiated"
   | "signed";
 export interface Run {
@@ -133,6 +140,7 @@ export interface Assessment {
   citations: Citation[];
   conditions: Condition[];
   counter_language?: string | null;
+  fallback_id?: string | null;
   approval_roles: string[];
   cross_document_flags: string[];
   dependent_clauses: string[];
@@ -188,6 +196,7 @@ export interface Escalation {
   submitted_by: string;
   clauses: EscalationClause[];
   stale: boolean;
+  review_decision?: ReviewDecision | null;
 }
 export interface Event {
   id: string;
@@ -202,12 +211,32 @@ export interface Fact {
   value: string;
   citations: Citation[];
 }
+export interface CoverNoteFinding {
+  text: string;
+  citations: Citation[];
+}
 export interface RunDetail extends Run {
   next_step_reason: string;
+  ai_recommendation: {
+    action: ReviewDecisionAction | null;
+    reason: string;
+  } | null;
+  review_decision?: ReviewDecision | null;
   facts?: Fact[];
   version: number;
   matter: MatterInput;
   amendments: Amendment[];
+  assessment_draft?: {
+    version: number;
+    output: {
+      clauses: Assessment[];
+      cover_note_assessment: string;
+      cover_note_citations?: Citation[];
+      cover_note_findings?: CoverNoteFinding[];
+    };
+    errors: string[];
+  };
+  validation_errors?: string[] | null;
   evidence: Evidence[];
   documents: DocumentManifest[];
   issues: ProcessingIssue[];
@@ -224,12 +253,16 @@ export interface RunDetail extends Run {
     evidence_ids: string[];
     edited: boolean;
     stale: boolean;
+    accepted?: boolean;
+    ai_draft?: { text: string; evidence_ids: string[] };
   };
   cover_note_assessment: string;
   cover_note_citations: Citation[];
+  cover_note_findings?: CoverNoteFinding[];
   escalations: Escalation[];
   events: Event[];
   blockers: string[];
+  review_blockers: string[];
   can_complete: boolean;
   can_export: boolean;
   can_submit: boolean;

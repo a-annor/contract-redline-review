@@ -89,7 +89,8 @@ export function MerchantSearch({
           onChange("");
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
+          if (event.key === "Escape" && visible) {
+            event.stopPropagation();
             setOpen(false);
             return;
           }

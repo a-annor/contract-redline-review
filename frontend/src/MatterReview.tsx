@@ -4,24 +4,29 @@ import {
   citationDocumentKey,
   citationLabel,
   citationNumber,
+  evidenceLocation,
   sourceName,
+  sourceUrl,
 } from "./citations";
 import type {
   Actor,
   Clause,
   Config,
   Evidence,
+  Event,
   ProcessingIssue,
   RunDetail,
 } from "./types";
 import type { Mutate } from "./api";
 import { Dialog, Empty, ErrorBanner, Icon, Pill, field, humanize } from "./ui";
 import { ClauseDetail } from "./ClauseDetail";
+import { CoverNoteReview } from "./CoverNoteReview";
 import { MatterDetails } from "./MatterDetails";
-import { SalesSummary } from "./SalesSummary";
 import { Escalations } from "./Escalations";
 import { EvidenceViewer } from "./EvidenceViewer";
-import { OverrideDialog, DispositionDialog } from "./ReviewDialogs";
+import { ExtractedReview } from "./ExtractedReview";
+import { OverallAssessment } from "./OverallAssessment";
+import { DispositionDialog, OverrideDialog } from "./ReviewDialogs";
 
 const processing = [
   "queued",
@@ -51,6 +56,7 @@ export function MatterReview({
     null,
   );
   const [tab, setTab] = useState("review");
+  const processingTab = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focusedEscalationId) setTab("review");
   }, [focusedEscalationId]);
@@ -74,6 +80,36 @@ export function MatterReview({
     };
   }, [run.id, actor.id]);
   const isCounsel = actor.role === "CC";
+  useEffect(() => {
+    if (
+      !isCounsel ||
+      tab !== "review" ||
+      run.matter_status !== "ready_for_review"
+    )
+      return;
+    let open = true;
+    void send<RunDetail>(`/runs/${encodeURIComponent(run.id)}/review/start`, {
+      expected_version: run.version,
+      actor_id: actor.id,
+    })
+      .then((next) => {
+        if (open) update(next);
+      })
+      .catch((error: Error) => {
+        if (open) setError(error.message);
+      });
+    return () => {
+      open = false;
+    };
+  }, [
+    actor.id,
+    isCounsel,
+    run.id,
+    run.matter_status,
+    run.version,
+    tab,
+    update,
+  ]);
   const actorViews = isCounsel
     ? run.viewed_evidence_ids
     : (run.role_evidence_views?.[actor.id] ?? []);
@@ -115,7 +151,12 @@ export function MatterReview({
     );
   const selected =
     run.clauses.find((item) => item.amendment.id === clauseId) ?? ordered[0];
-  const mutate: Mutate = async (path, body = {}, method = "POST") => {
+  const mutate = async (
+    path: Parameters<Mutate>[0],
+    body: Parameters<Mutate>[1] = {},
+    method = "POST",
+    reportError = true,
+  ) => {
     const view = activeView.current;
     setBusy(true);
     setError("");
@@ -130,7 +171,9 @@ export function MatterReview({
       if (view && activeView.current === view) update(next);
       return next;
     } catch (e) {
-      if (view && activeView.current === view) setError((e as Error).message);
+      if (reportError && view && activeView.current === view) {
+        setError((e as Error).message);
+      }
       throw e;
     } finally {
       if (view && activeView.current === view) setBusy(false);
@@ -141,10 +184,16 @@ export function MatterReview({
       .then(() => setNotice(message))
       .catch(() => undefined);
   };
-  const recordEvidenceView = async (id: string) => {
-    if (actorViews.includes(id) && documentCoverage.includes(id)) return;
+  const recordEvidenceView = async (id: string, wholeDocument = false) => {
+    if (
+      documentCoverage.includes(id) &&
+      (wholeDocument || actorViews.includes(id))
+    )
+      return;
     try {
-      await mutate(`/evidence/${encodeURIComponent(id)}/view`);
+      await mutate(`/evidence/${encodeURIComponent(id)}/view`, {
+        whole_document: wholeDocument,
+      });
     } catch {
       /* Sources remain accessible if recording the opening fails. */
     }
@@ -155,8 +204,17 @@ export function MatterReview({
       setError("This citation could not be located in the run evidence.");
       return;
     }
+    const document = run.documents.find((doc) => doc.id === item.source_id);
+    if (document && /\.docx$/i.test(document.filename)) {
+      const download = window.document.createElement("a");
+      download.href = sourceUrl(run.id, document.id);
+      download.download = "";
+      download.click();
+      void recordEvidenceView(id, wholeDocument);
+      return;
+    }
     setEvidence({ item, quote, wholeDocument });
-    void recordEvidenceView(id);
+    void recordEvidenceView(id, wholeDocument);
   };
   const showDocument = (id: string) => showEvidence(id, undefined, true);
   const nextUnreviewed = () => {
@@ -212,6 +270,11 @@ export function MatterReview({
     }
   };
 
+  const nextLifecycle =
+    run.matter_status === "negotiated" || run.matter_status === "escalated"
+      ? "signed"
+      : "negotiated";
+
   return (
     <>
       <button className="back-link" onClick={back}>
@@ -223,13 +286,13 @@ export function MatterReview({
           <h1>{run.merchant_name}</h1>
         </div>
         <div className="button-row">
-          <Pill value={run.matter_status ?? "in_progress"} />
+          {run.archived && <span className="pill archived">Archived</span>}
+          <Pill value={run.matter_status} />
           {sourceDocuments.size > 0 && (
             <span className="document-progress">
               Documents: {openedDocumentCount} of {sourceDocuments.size} opened
             </span>
           )}
-          {run.archived && <span className="source-note">Archived</span>}
           {isCounsel &&
             run.can_export &&
             run.next_step === "ready_to_sign" &&
@@ -237,17 +300,9 @@ export function MatterReview({
               <button
                 className="button secondary"
                 disabled={busy}
-                onClick={() =>
-                  setLifecycle(
-                    run.matter_status === "negotiated"
-                      ? "signed"
-                      : "negotiated",
-                  )
-                }
+                onClick={() => setLifecycle(nextLifecycle)}
               >
-                {run.matter_status === "negotiated"
-                  ? "Mark signed"
-                  : "Mark negotiated"}
+                {nextLifecycle === "signed" ? "Mark signed" : "Mark negotiated"}
               </button>
             )}
           {isCounsel && (
@@ -274,31 +329,6 @@ export function MatterReview({
         recordEvidenceView={recordEvidenceView}
         viewedEvidenceIds={actorViews}
       />
-      {run.clauses.length > 0 && (
-        <div className="overview">
-          <div className="overview-cell">
-            <div className="overview-label">Recommended next step</div>
-            <div className="overview-main">
-              <Pill value={run.next_step} />
-            </div>
-            <div className="overview-small">
-              {run.next_step_reason ||
-                "The next step will be available when the review is ready."}
-            </div>
-          </div>
-          <div className="overview-cell">
-            <div className="overview-label">Your review</div>
-            <div className="overview-main">
-              {run.progress.confirmed} of {run.progress.total} clauses confirmed
-            </div>
-            <div className="overview-small">
-              {run.document_progress?.opened ?? 0} of{" "}
-              {run.document_progress?.total ?? 0} required source documents
-              opened
-            </div>
-          </div>
-        </div>
-      )}
       {error && <ErrorBanner message={error} close={() => setError("")} />}
       {notice && (
         <div className="success-banner" role="status">
@@ -307,12 +337,22 @@ export function MatterReview({
       )}
       {run.error && (
         <div className="inline-alert error-message">
-          <strong>We couldn’t finish this review.</strong>{" "}
           {run.status === "rate_limited"
-            ? "The review service is busy. Your documents are saved. Please try again later."
+            ? run.validation_errors?.length
+              ? "The draft needs correction. The review service reached its usage limit before it could finish."
+              : "The review service reached its usage limit. Your documents are saved."
             : run.status === "review_required"
-              ? "Some information needs checking before the review can continue. Please check the notes below, then try again."
-              : "The review service is unavailable right now. Your documents are saved. Please try again later."}
+              ? "Verity couldn’t verify the review. Your documents are saved."
+              : "The review service couldn’t finish. Your documents are saved. Try again later."}{" "}
+          <button
+            className="inline-alert-action"
+            onClick={() => {
+              setTab("processing");
+              processingTab.current?.focus();
+            }}
+          >
+            See review attempts
+          </button>
         </div>
       )}
       {!config?.configured && !run.error && (
@@ -380,6 +420,7 @@ export function MatterReview({
             className={`tab ${tab === id ? "active" : ""}`}
             onClick={() => setTab(id)}
             key={id}
+            ref={id === "processing" ? processingTab : undefined}
           >
             {label}
             {id === "review" && <small>{run.clauses.length}</small>}
@@ -389,6 +430,13 @@ export function MatterReview({
           </button>
         ))}
       </div>
+      {tab === "review" && (
+        <CoverNoteReview
+          run={run}
+          documentCoveredEvidenceIds={documentCoverage}
+          showEvidence={showEvidence}
+        />
+      )}
       {run.issues.length > 0 && (
         <div className="panel panel-pad" style={{ marginBottom: 20 }}>
           <div className="card-heading">
@@ -422,7 +470,7 @@ export function MatterReview({
         (ordered.length ? (
           <>
             <div className="section-title">
-              <h2>Amendments requiring your judgement</h2>
+              <h2>Amendment review</h2>
               <button className="button ghost small" onClick={nextUnreviewed}>
                 <Icon name="arrow" size={11} />
                 Next unreviewed
@@ -470,51 +518,13 @@ export function MatterReview({
                   }
                   busy={busy || run.matter_status === "signed"}
                   isCounsel={isCounsel}
-                  viewedEvidenceIds={actorViews}
                   documentCoveredEvidenceIds={documentCoverage}
                 />
               )}
             </div>
-            <div className="review-banner">
-              <div>
-                <h3>
-                  {run.reviewed
-                    ? "User review completed"
-                    : "Complete the review before export or escalation"}
-                </h3>
-                <p>
-                  {run.reviewed
-                    ? "The workbook includes current decisions and clearly identifies pending sign-offs."
-                    : `${run.progress.confirmed} of ${run.progress.total} clauses confirmed · ${run.document_progress?.opened ?? 0} of ${run.document_progress?.total ?? 0} required source documents opened`}
-                </p>
-              </div>
-              <button
-                className="button primary"
-                disabled={
-                  busy || !isCounsel || !run.can_complete || run.reviewed
-                }
-                onClick={() =>
-                  act(
-                    "/complete",
-                    "Review complete. The reviewed Excel output is now available.",
-                  )
-                }
-              >
-                <Icon name="check" size={14} />
-                {run.reviewed ? "Review completed" : "Complete review"}
-              </button>
-            </div>
-            {!run.reviewed && run.blockers.length > 0 && (
-              <details className="blocker-details">
-                <summary>What remains before completion?</summary>
-                <ul>
-                  {run.blockers.map((item, i) => (
-                    <li key={i}>{item}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
           </>
+        ) : run.amendments.length ? (
+          <ExtractedReview run={run} showEvidence={showEvidence} />
         ) : (
           <div className="panel">
             <Empty
@@ -549,17 +559,25 @@ export function MatterReview({
             }
           />
         )}
-      {run.clauses.length > 0 && (
-        <div hidden={tab !== "review"}>
-          <SalesSummary
-            run={run}
-            busy={busy}
-            isCounsel={isCounsel && run.matter_status !== "signed"}
-            mutate={mutate}
-            showEvidence={showEvidence}
-          />
-        </div>
-      )}
+      <div hidden={tab !== "review"}>
+        <OverallAssessment
+          key={`${run.id}:${run.version}`}
+          run={run}
+          isCounsel={isCounsel}
+          busy={busy}
+          save={(decision, summary) =>
+            decision
+              ? mutate(
+                  "/complete",
+                  { ...decision, summary_text: summary },
+                  "POST",
+                  false,
+                )
+              : mutate("/summary", { text: summary }, "PUT", false)
+          }
+          showEvidence={showEvidence}
+        />
+      </div>
       {(tab === "history" || tab === "processing") && (
         <div className="panel panel-pad">
           <div className="section-title">
@@ -567,37 +585,66 @@ export function MatterReview({
           </div>
           {visibleEvents.length ? (
             <div className="timeline">
-              {visibleEvents.map((event) => (
-                <div className="event" key={event.id}>
-                  <div className="event-marker">
-                    <Icon
-                      name={
-                        event.action.includes("view")
-                          ? "file"
-                          : event.action.includes("decision")
-                            ? "flag"
-                            : "check"
-                      }
-                      size={12}
-                    />
+              {visibleEvents.map((event) => {
+                const processing = tab === "processing";
+                const {
+                  title,
+                  description,
+                  modelSize,
+                  checks,
+                }: ProcessingEntry = processing
+                  ? processingEvent(event)
+                  : {
+                      title: humanize(event.action),
+                      description: eventDescription(event.detail, run),
+                    };
+                return (
+                  <div className="event" key={event.id}>
+                    <div className="event-marker">
+                      <Icon
+                        name={
+                          event.action.includes("view")
+                            ? "file"
+                            : event.action.includes("decision")
+                              ? "flag"
+                              : "check"
+                        }
+                        size={12}
+                      />
+                    </div>
+                    <div className="event-text">
+                      <div className="event-heading">
+                        <strong>{title}</strong>
+                        {modelSize && <Pill>{modelSize}</Pill>}
+                      </div>
+                      {!processing && (
+                        <p>
+                          {(event.actor_id === "counsel-demo"
+                            ? "Jane Doe"
+                            : actors.find((a) => a.id === event.actor_id)
+                                ?.name) ?? humanize(event.actor_id)}
+                        </p>
+                      )}
+                      {description && <p>{description}</p>}
+                      {!!checks?.length && (
+                        <details className="blocker-details">
+                          <summary>Check details</summary>
+                          <ul>
+                            {checks.map((check) => (
+                              <li key={check}>
+                                {reviewCheckLabel(check, run)}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                      <time dateTime={event.at}>
+                        {new Date(event.at).toLocaleString("en-GB")}
+                      </time>
+                    </div>
                   </div>
-                  <div className="event-text">
-                    <strong>{humanize(event.action)}</strong>
-                    <p>
-                      {(event.actor_id === "counsel-demo"
-                        ? "Jane Doe"
-                        : actors.find((a) => a.id === event.actor_id)?.name) ??
-                        (event.actor_id === "agent"
-                          ? "Review workflow"
-                          : humanize(event.actor_id))}{" "}
-                    </p>
-                    <p>{eventDescription(event.detail, run)}</p>
-                    <time dateTime={event.at}>
-                      {new Date(event.at).toLocaleString("en-GB")}
-                    </time>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <Empty
@@ -667,6 +714,11 @@ export function MatterReview({
       {override && (
         <OverrideDialog
           clause={override}
+          reviewCompleted={run.reviewed}
+          hasCurrentEscalation={run.escalations.some(
+            (submission) =>
+              !submission.stale && submission.version === run.version,
+          )}
           busy={busy}
           close={closeOverride}
           save={async (values) => {
@@ -676,9 +728,7 @@ export function MatterReview({
               "PATCH",
             );
             setOverride(null);
-            setNotice(
-              "Override saved. Affected review and escalation state has been updated.",
-            );
+            setNotice("Override saved.");
           }}
         />
       )}
@@ -698,6 +748,181 @@ export function MatterReview({
       )}
     </>
   );
+}
+
+type ProcessingEntry = {
+  title: string;
+  description: string;
+  modelSize?: "Small" | "Large";
+  checks?: string[];
+};
+
+function processingEvent(event: Event): ProcessingEntry {
+  let data: Record<string, unknown> = {};
+  const detail = typeof event.detail === "string" ? event.detail : "";
+  if (detail.startsWith("{")) {
+    try {
+      data = JSON.parse(detail);
+    } catch {
+      // Older audit entries may contain only a short status message.
+    }
+  }
+  const attempt =
+    typeof data.attempt === "number" ? `Attempt ${data.attempt}` : "";
+  const group =
+    typeof data.batch === "number" && typeof data.batches === "number"
+      ? `Group ${data.batch} of ${data.batches}`
+      : "";
+  const task = data.task === "summary" ? "Deal summary" : "Review";
+  const errors = Array.isArray(data.errors)
+    ? data.errors.filter((item): item is string => typeof item === "string")
+    : [];
+  const reason = typeof data.reason === "string" ? data.reason : detail;
+  const model =
+    typeof data.model === "string"
+      ? data.model.replace(/^google\//, "").replace(/:free$/, "")
+      : "";
+  const modelSize =
+    model === "gemma-4-26b-a4b-it"
+      ? "Small"
+      : model === "gemma-4-31b-it"
+        ? "Large"
+        : undefined;
+
+  switch (event.action) {
+    case "stage_started":
+      return { title: detail, description: "" };
+    case "extraction_completed":
+      return {
+        title: "Documents read",
+        description: detail.replace("actual amendments", "amendments"),
+      };
+    case "model_completed":
+      return {
+        title: "Review draft received",
+        description: [group, attempt].filter(Boolean).join(" · "),
+        modelSize,
+      };
+    case "validation_completed":
+      return {
+        title: errors.length
+          ? "Draft needs correction"
+          : "Draft passed its checks",
+        description: [group, attempt, describeDraftChecks(errors)]
+          .filter(Boolean)
+          .join(" · "),
+        checks: errors,
+      };
+    case "model_attempt_failed":
+      return {
+        title: `${task} attempt stopped`,
+        description: [
+          group,
+          attempt,
+          Array.isArray(data.quotas) && data.quotas.includes("daily")
+            ? "The review service reached its daily allowance."
+            : processingProblem(reason),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    case "model_retry_scheduled":
+      return {
+        title: "Retry scheduled",
+        description: [
+          group,
+          attempt,
+          typeof data.delay_seconds === "number"
+            ? `Wait ${Math.ceil(data.delay_seconds)} seconds`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    case "summary_generated":
+      return { title: "Deal summary drafted", description: attempt, modelSize };
+    case "summary_unavailable":
+      return {
+        title: "Deal summary unavailable",
+        description: processingProblem(reason),
+      };
+    case "source_review_prepared":
+      return { title: "Source-checked draft prepared", description: detail };
+    case "source_review_note":
+      return { title: "Source review note", description: detail };
+    case "review_prepared":
+      return { title: "Ready for counsel review", description: "" };
+    case "assessment_invalidated":
+      return {
+        title: "Documents changed",
+        description: "A new assessment is needed.",
+      };
+    case "run_blocked":
+      return { title: "Review paused", description: processingProblem(reason) };
+    case "run_failed":
+    case "run_interrupted":
+      return {
+        title: "Review interrupted",
+        description: "You can try again using the saved documents.",
+      };
+    default:
+      return { title: humanize(event.action), description: "" };
+  }
+}
+
+function reviewCheckLabel(error: string, run: RunDetail): string {
+  return error.replace(/\b[\w-]+\b/g, (token) => {
+    const amendment = run.amendments.find((item) => item.id === token);
+    if (amendment) return `Clause ${amendment.clause_ref}`;
+    const source = run.evidence.find((item) => item.id === token);
+    return source
+      ? `${sourceName(source, run)} · ${evidenceLocation(source, run)}`
+      : token;
+  });
+}
+
+function processingProblem(reason: string): string {
+  if (/exceeds the model’s input allowance/i.test(reason))
+    return "The clauses need more evidence than the review service can handle together.";
+  if (/quota|\blimit\b/i.test(reason))
+    return "The review service reached its usage limit.";
+  if (
+    /needs correction|no final (?:structured )?answer|malformed/i.test(reason)
+  )
+    return "The draft did not pass its checks.";
+  if (/could not be reached|HTTP 5\d\d/i.test(reason))
+    return "The review service was temporarily unavailable.";
+  return "The review service couldn’t finish this step.";
+}
+
+function describeDraftChecks(errors: string[]): string {
+  if (!errors.length) return "";
+  const checks = [
+    [
+      /quote does not match source/i,
+      "Some quotations did not match their sources.",
+    ],
+    [
+      /policy (?:passage|reference|rule)|fallback ID|cite the policy/i,
+      "Some playbook references were missing or incorrect.",
+    ],
+    [
+      /escalation role|sign-off role/i,
+      "Some proposed escalation roles did not match the playbook.",
+    ],
+    [
+      /no final (?:structured )?answer|malformed JSON/i,
+      "The service did not return a usable draft.",
+    ],
+  ] as const;
+  const count =
+    errors.length === 1 ? "1 check failed." : `${errors.length} checks failed.`;
+  return [
+    count,
+    ...checks
+      .filter(([pattern]) => errors.some((error) => pattern.test(error)))
+      .map(([, message]) => message),
+  ].join(" ");
 }
 
 function eventDescription(detail: unknown, run: RunDetail): string {
@@ -741,10 +966,6 @@ function eventDescription(detail: unknown, run: RunDetail): string {
     "decision",
     "outcome",
     "stage",
-    "provider",
-    "model",
-    "attempt",
-    "errors",
   ]
     .filter((key) => entry[key] !== undefined)
     .map(
@@ -756,8 +977,6 @@ function eventDescription(detail: unknown, run: RunDetail): string {
   );
   if (amendment && !entry.clause_ref)
     parts.unshift(`Clause ${amendment.clause_ref}`);
-  if (typeof entry.duration_seconds === "number")
-    parts.push(`${entry.duration_seconds}s`);
   if (
     entry.old &&
     entry.new &&
@@ -769,11 +988,6 @@ function eventDescription(detail: unknown, run: RunDetail): string {
     parts.unshift(
       `${humanize(String(before.recommendation))} → ${humanize(String(after.recommendation))}`,
     );
-  }
-  if (entry.usage && typeof entry.usage === "object") {
-    const usage = entry.usage as Record<string, unknown>;
-    const tokens = usage.total_tokens ?? usage.total_token_count;
-    if (tokens !== undefined) parts.push(`${field(tokens)} tokens`);
   }
   return parts.join(" · ");
 }

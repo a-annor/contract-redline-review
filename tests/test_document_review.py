@@ -33,6 +33,30 @@ def open_required_documents(run, actor='counsel-demo'):
     record_document_open(run,policy['id'],actor,ACTORS)
 
 
+def test_cover_note_sources_gate_matter_completion_rather_than_clause_confirmation(tmp_path):
+    store = Store(tmp_path/'review.sqlite3')
+    run = ready_run(store)
+    run['evidence'].append({
+        'id': 'sales-email', 'source_id': 'email', 'kind': 'image',
+        'locator': 'page 1', 'text': 'Sales gave an assurance.',
+    })
+    run['cover_note_assessment'] = 'The Sales assurance needs internal follow-up.'
+    run['cover_note_citations'] = [{'evidence_id': 'sales-email', 'quote': 'Sales gave an assurance.'}]
+
+    open_required_documents(run)
+    confirm_clause(run, 'new-amendment')
+    state = detail(run, store)
+    assert 'sales-email' not in state['clauses'][0]['required_evidence_ids']
+    assert state['document_progress'] == {'opened': 2, 'total': 3, 'available': True}
+    assert state['blockers'] == ['Open the documents cited in the cover note.']
+    assert not state['can_complete']
+    run['reviewed'] = True
+    assert detail(run, store)['can_export']  # An existing completed review stays complete.
+    run['reviewed'] = False
+    record_document_open(run, 'sales-email', 'counsel-demo', ACTORS)
+    assert detail(run, store)['can_complete']
+
+
 def test_shared_document_covers_other_clauses_without_claiming_passage_views_or_confirmations(tmp_path):
     store = Store(tmp_path/'review.sqlite3')
     run = two_clauses(store)
@@ -164,8 +188,15 @@ def test_api_document_reuse_preserves_actual_view_audits_and_independent_confirm
         assert client.post(
             f'/api/runs/{run["id"]}/clauses/{clause["amendment"]["id"]}/confirm',json=request_body(run),
         ).status_code == 200
-    assert client.post(f'/api/runs/{run["id"]}/complete',json=request_body(run)).status_code == 200
+    completion_url = f'/api/runs/{run["id"]}/complete'
+    assert client.post(completion_url, json=request_body(run, action='escalate', reason=' ')).status_code == 422
+    assert client.post(completion_url, json=request_body(run, action='ready_to_sign',
+        reason='Proceed with signing.')).status_code == 409
+    completed = client.post(completion_url,json=request_body(run,action='escalate',
+        reason='The submitted exception requires General Counsel sign-off.'))
+    assert completed.status_code == 200
     submitted = client.post(f'/api/runs/{run["id"]}/escalations',json=request_body(run)).json()['escalations'][-1]
+    assert submitted['review_decision'] == completed.json()['review_decision']
     # A different passage from the same Word source covers the submitted passage;
     # GC still has to open both required documents under their own identity.
     for evidence_id in ['second-passage',policy['id']]:

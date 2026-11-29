@@ -7,19 +7,25 @@ from datetime import date
 from typing import Literal
 from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from shutil import rmtree
+from uuid import uuid4
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 from .config import Settings
 from .demo_inputs import load_demo_matters
-from .models import (CreateRun, MatterInput, ReviewAction, ClauseUpdate, SummaryUpdate,
+from .models import (CreateRun, MatterInput, ReviewAction, EvidenceView, ReviewCompletion, ClauseUpdate, SummaryUpdate,
                      IssueDisposition, EscalationDecision, AssessmentOutput, ClauseAssessment, LifecycleUpdate)
 from .store import Store
 from . import workflow
 from .pipeline import process_run, refresh_summary, summary_context
 from .model_client import ModelError
 from .policy import validate_assessment
-from .skills.document_intelligence import resolve_source
+from .skills.document_intelligence import resolve_run_source
+from .uploads import read_upload_form, save_uploads
 from .export import workbook
 from .overview import build_overview
 from .decisions import build_decisions
@@ -29,6 +35,7 @@ from .document_review import record_document_open
 def create_app(settings: Settings | None = None):
     settings = settings or Settings()
     store = Store(settings.state_dir / 'reviews.sqlite3')
+    uploads_root = settings.state_dir / 'uploads'
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='review')
 
     @asynccontextmanager
@@ -50,9 +57,9 @@ def create_app(settings: Settings | None = None):
         except KeyError:
             raise HTTPException(404, 'Run not found.') from None
 
-    def frozen_source_path(document):
+    def frozen_source_path(run, document):
         try:
-            path = resolve_source(settings.input_root, document['filename'])
+            path = resolve_run_source(settings.input_root, document['filename'], uploads_root, run['id'])
             if document['source_hash'] and hashlib.sha256(path.read_bytes()).hexdigest() != document['source_hash']:
                 raise ValueError('changed')
             return path
@@ -63,7 +70,7 @@ def create_app(settings: Settings | None = None):
         for document in run['documents']:
             if not document['source_hash']:
                 continue
-            frozen_source_path(document)
+            frozen_source_path(run, document)
         for kind, path in [('policy', settings.playbook_path), ('baseline', settings.baseline_path)]:
             versions = {e['source_hash'] for e in run['evidence'] if e['kind'] == kind}
             if versions:
@@ -84,13 +91,13 @@ def create_app(settings: Settings | None = None):
                 workflow.check_version(run, action.expected_version)
                 if not allow_signed:
                     workflow.require_editable(run)
-                if not allow_processing and run['status'] in {'queued','extracting','assessing','validating','summarizing'}:
+                if not allow_processing and run['status'] in workflow.PROCESSING_STATUSES:
                     raise workflow.WorkflowError('Wait for processing to finish before changing this review.')
-                fn(run)
+                audit = fn(run)
             except workflow.WorkflowError as exc:
                 store.event(run, action.actor_id, 'action_blocked', str(exc))
                 raise
-            store.save(run)
+            store.save(run, audit=(action.actor_id, *audit) if audit else None)
             return workflow.detail(run, store)
 
     @app.get('/api/config')
@@ -118,8 +125,7 @@ def create_app(settings: Settings | None = None):
         return [{k:v for k,v in workflow.detail(run,store).items() if k in fields}
                 for run in store.list() if include_archived or not run['archived']]
 
-    @app.post('/api/runs', status_code=201)
-    def start(request: CreateRun):
+    def start_run(request: CreateRun, files: list[UploadFile] | None = None):
         workflow.require_counsel(request.actor_id)
         matter = request.matter
         if matter is None:
@@ -133,15 +139,59 @@ def create_app(settings: Settings | None = None):
             raise HTTPException(422, 'current_date must be YYYY-MM-DD.') from None
         if not request.title.strip():
             raise HTTPException(422, 'Enter a run title.')
-        run = store.create_run(request.title.strip(), matter.model_dump(mode='json'), request.actor_id, current_date)
+        run_id = uuid4().hex
+        if files is not None:
+            matter.documents.extend(save_uploads(uploads_root / run_id, files))
+        try:
+            run = store.create_run(request.title.strip(), matter.model_dump(mode='json'),
+                                   request.actor_id, current_date, run_id=run_id)
+        except Exception:
+            if files is not None:
+                try:
+                    store.get(run_id)
+                except KeyError:
+                    rmtree(uploads_root / run_id)
+            raise
         run['lifecycle'] = 'in_progress'
         store.save(run)
         worker.submit(process_run, settings, store, run['id'])
         return workflow.detail(run,store)
 
+    @app.post('/api/runs', status_code=201)
+    def start(request: CreateRun):
+        return start_run(request)
+
+    @app.post('/api/runs/with-supporting-documents', status_code=201)
+    async def start_with_supporting_documents(request: Request):
+        form = await read_upload_form(request)
+        try:
+            fields = {'title', 'matter_id', 'actor_id'}
+            if set(form.keys()) != fields | {'files'} or any(len(form.getlist(key)) != 1 for key in fields):
+                raise HTTPException(422, 'Choose a merchant, enter a run title and add supporting files.')
+            files = form.getlist('files')
+            if not all(isinstance(file, UploadFile) for file in files):
+                raise HTTPException(422, 'Choose supporting files and try again.')
+            try:
+                parameters = CreateRun.model_validate({key: form[key] for key in fields})
+            except ValidationError:
+                raise HTTPException(422, 'Check the run title and merchant, then try again.') from None
+            return await run_in_threadpool(start_run, parameters, files)
+        finally:
+            await form.close()
+
     @app.get('/api/runs/{run_id}')
     def run_detail(run_id: str):
         return workflow.detail(get(run_id),store)
+
+    @app.post('/api/runs/{run_id}/review/start')
+    def start_user_review(run_id: str, request: ReviewAction):
+        def change(run):
+            if run['status'] != 'ready' or not run['clauses']:
+                raise workflow.WorkflowError('Wait until the assessment is ready to begin review.')
+            if run.get('review_started_version') != run['version']:
+                run['review_started_version'] = run['version']
+                store.event(run, request.actor_id, 'review_started', 'Opened the assessment')
+        return mutation(run_id, request, change)
 
     def change_visibility(run_id, request, archived):
         # Archiving changes queue visibility, not terms or processing. It is also
@@ -184,13 +234,15 @@ def create_app(settings: Settings | None = None):
         return result
 
     @app.post('/api/runs/{run_id}/evidence/{evidence_id}/view')
-    def view(run_id: str, evidence_id: str, request: ReviewAction):
+    def view(run_id: str, evidence_id: str, request: EvidenceView):
         def change(run):
             if not any(e['id']==evidence_id for e in run['evidence']):
                 raise workflow.WorkflowError('Evidence not found.')
             opened = record_document_open(run, evidence_id, request.actor_id, workflow.ACTORS)
             if opened:
                 store.event(run,request.actor_id,'document_opened',json.dumps(opened))
+            if request.whole_document:
+                return
             views=run.setdefault('role_evidence_views',{}).setdefault(request.actor_id,[])
             if evidence_id not in views:
                 views.append(evidence_id)
@@ -215,29 +267,39 @@ def create_app(settings: Settings | None = None):
             store.event(run,request.actor_id,'clause_overridden',json.dumps({'amendment_id':amendment_id,'old':old,'new':new,'reason':request.rationale}))
         return mutation(run_id,request,change)
 
+    def update_summary(run, text):
+        if run['status'] != 'ready' or not run['clauses']:
+            raise workflow.WorkflowError('A valid assessment is required before editing its summary.')
+        clauses = summary_context(run)['clauses']
+        source_ids = {
+            citation['evidence_id']
+            for clause in clauses for citation in clause['assessment']['citations']
+        }
+        source_ids.update(
+            evidence_id
+            for clause in clauses for condition in clause['assessment']['conditions']
+            for evidence_id in condition['evidence_ids']
+        )
+        source_ids.intersection_update(evidence['id'] for evidence in run['evidence'])
+        if not source_ids:
+            raise workflow.WorkflowError('The review needs supporting sources before a deal summary can be saved.')
+        summary = run['summary']
+        if 'ai_draft' not in summary and not summary['edited'] and summary['text'].strip():
+            # Older reviews stored the generated draft as the current summary.
+            summary['ai_draft'] = {'text': summary['text'], 'evidence_ids': summary['evidence_ids']}
+        changed = summary['text'] != text
+        if changed or summary['stale']:
+            summary.update(text=text,evidence_ids=sorted(source_ids),edited=summary['edited'] or changed,stale=False)
+        summary['accepted'] = True
+
     @app.put('/api/runs/{run_id}/summary')
     def edit_summary(run_id: str, request: SummaryUpdate):
         def change(run):
-            if run['status'] != 'ready' or not run['clauses']:
-                raise workflow.WorkflowError('A valid assessment is required before editing its summary.')
-            if not request.text.strip():
-                raise workflow.WorkflowError('Enter a Sales summary.')
-            clauses = summary_context(run)['clauses']
-            source_ids = {
-                citation['evidence_id']
-                for clause in clauses for citation in clause['assessment']['citations']
-            }
-            source_ids.update(
-                evidence_id
-                for clause in clauses for condition in clause['assessment']['conditions']
-                for evidence_id in condition['evidence_ids']
-            )
-            source_ids.intersection_update(evidence['id'] for evidence in run['evidence'])
-            if not source_ids:
-                raise workflow.WorkflowError('The review needs supporting sources before a Sales update can be saved.')
-            run['summary'].update(text=request.text.strip(),evidence_ids=sorted(source_ids),edited=True,stale=False)
-            store.event(run,request.actor_id,'summary_edited',
-                        'User edited the Sales update; sources associated from the validated review.')
+            changed = run['summary']['text'] != request.text
+            update_summary(run, request.text)
+            if changed:
+                return 'summary_edited', 'Counsel accepted the edited deal summary.'
+            return 'summary_accepted', 'Counsel accepted the deal summary.'
         return mutation(run_id,request,change)
 
     @app.post('/api/runs/{run_id}/summary/refresh')
@@ -255,11 +317,11 @@ def create_app(settings: Settings | None = None):
         except ModelError as exc:
             store.event(snapshot,'agent','summary_unavailable',str(exc))
             if exc.status == 'rate_limited':
-                message = 'The review service is busy. Your saved Sales update is unchanged. Please try again later.'
+                message = 'The review service is busy. Your saved deal summary is unchanged. Please try again later.'
             elif exc.status == 'review_required':
-                message = 'We couldn’t prepare a supported Sales update. Your saved text is unchanged. Edit it or try again.'
+                message = 'We couldn’t prepare a supported deal summary. Your saved text is unchanged. Edit it or try again.'
             else:
-                message = 'We couldn’t refresh the Sales update. Your saved text is unchanged. Please try again later.'
+                message = 'We couldn’t refresh the deal summary. Your saved text is unchanged. Please try again later.'
             raise HTTPException(409,message) from None
         with store.lock:
             latest=get(run_id)
@@ -286,14 +348,33 @@ def create_app(settings: Settings | None = None):
         return mutation(run_id,request,change)
 
     @app.post('/api/runs/{run_id}/complete')
-    def complete(run_id: str, request: ReviewAction):
+    def complete(run_id: str, request: ReviewCompletion):
         def change(run):
             source_integrity(run)
-            blockers=workflow.gate(run)
+            decision = {'action': request.action, 'reason': request.reason,
+                        'actor_id': request.actor_id, 'version': run['version']}
+            if request.summary_text is not None:
+                if run['reviewed']:
+                    if workflow.current_review_decision(run) == decision and run['summary']['text'] == request.summary_text:
+                        return  # The same save was already recorded.
+                    raise workflow.WorkflowError('This review was already saved. Refresh to see the recorded decision.')
+                blockers = workflow.review_blockers(run)
+            else:
+                blockers = workflow.gate(run)
             if blockers:
                 raise workflow.WorkflowError(' '.join(blockers))
+            if request.action != 'negotiate' and request.action != workflow.next_step(run):
+                raise workflow.WorkflowError('Choose a next step available for the current review.')
+            if request.summary_text is not None and (
+                    run['summary']['stale'] or run['summary']['text'] != request.summary_text):
+                update_summary(run, request.summary_text)
+            run['summary']['accepted'] = True
+            run['review_decision'] = decision
             run['reviewed']=True
-            store.event(run,request.actor_id,'review_completed','Required citations and clause confirmations complete')
+            details = decision.copy()
+            if request.summary_text is not None:
+                details['message'] = 'Deal summary saved with the review.'
+            return 'review_completed', json.dumps(details)
         return mutation(run_id,request,change)
 
     @app.post('/api/runs/{run_id}/lifecycle')
@@ -336,14 +417,15 @@ def create_app(settings: Settings | None = None):
             raise HTTPException(404,'Original document not found.')
         # A different missing attachment must not prevent inspecting this source.
         # Review completion still verifies the integrity of the entire pack.
-        path=frozen_source_path(document)
+        path=frozen_source_path(run, document)
         media={'.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg',
                '.webp':'image/webp','.tif':'image/tiff','.tiff':'image/tiff','.bmp':'image/bmp',
                '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
         if path.suffix.lower() not in media:
             raise HTTPException(415,'Source type cannot be served.')
         return FileResponse(path,media_type=media[path.suffix.lower()],filename=path.name,
-                            content_disposition_type='attachment' if path.suffix.lower()=='.docx' else 'inline')
+                            content_disposition_type='attachment' if path.suffix.lower()=='.docx' else 'inline',
+                            headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'})
 
     @app.get('/api/runs/{run_id}/export.xlsx')
     def export(run_id: str,actor_id: str='counsel-demo'):

@@ -1,64 +1,70 @@
+import { useEffect, useId, useRef, useState } from "react";
 import { MerchantSearch } from "./MerchantSearch";
-import { dealDetails } from "./dealDetails";
-import { useCallback, useState } from "react";
-import type { DocumentInput, MatterInput } from "./types";
-import { ErrorBanner, Icon, field } from "./ui";
+import type { MatterInput } from "./types";
+import { Dialog, ErrorBanner, Icon, field } from "./ui";
 
-export function NewRun({
+export interface NewRunDraft {
+  matter: MatterInput;
+  title: string;
+  titleEdited: boolean;
+}
+
+const maxFiles = 5;
+const maxFileBytes = 10 * 1024 * 1024;
+const maxUploadBytes = 30 * 1024 * 1024;
+const acceptedFiles = ".pdf,.docx,.png,.jpg,.jpeg";
+
+export function NewRunDialog({
   matters,
-  actorId,
+  draft,
   close,
-  create,
+  next,
 }: {
   matters: MatterInput[];
-  actorId: string;
+  draft: NewRunDraft | null;
   close: () => void;
-  create: (title: string, matter: MatterInput) => Promise<void>;
+  next: (draft: NewRunDraft) => void;
 }) {
-  const [matterId, setMatterId] = useState("");
-  const [title, setTitle] = useState("");
-  const [titleEdited, setTitleEdited] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const formId = useId();
+  const [matterId, setMatterId] = useState(draft?.matter.matter_id ?? "");
+  const [title, setTitle] = useState(draft?.title ?? "");
+  const [titleEdited, setTitleEdited] = useState(draft?.titleEdited ?? false);
   const matter = matters.find((item) => item.matter_id === matterId);
-  const onClose = useCallback(() => {
-    if (!busy) close();
-  }, [busy, close]);
-  const submit = async () => {
-    if (!matter || !title.trim()) return;
-    setBusy(true);
-    setError("");
-    try {
-      await create(title.trim(), matter);
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
+
   return (
-    <div className="new-run-page">
-      <button className="back-link" onClick={onClose} disabled={busy}>
-        <Icon name="back" size={13} />
-        All matters
-      </button>
-      <div className="page-heading">
-        <h1>New run</h1>
-      </div>
-      <div className="new-run-form">
-        {error && <ErrorBanner message={error} />}
-        {actorId !== "counsel-demo" && (
-          <div className="inline-alert">
-            Switch to Commercial Counsel to start and prepare a review.
-          </div>
-        )}
+    <Dialog
+      title="New run"
+      close={close}
+      footer={
+        <>
+          <button className="button secondary" onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="button primary"
+            type="submit"
+            form={formId}
+            disabled={!matter || !title.trim()}
+          >
+            Continue
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (matter && title.trim())
+            next({ matter, title: title.trim(), titleEdited });
+        }}
+      >
         <div className="form-field">
           <label htmlFor="run-title">Run title</label>
           <input
             id="run-title"
             value={title}
             maxLength={160}
-            disabled={busy}
-            placeholder="e.g. Merchant negotiation: initial review"
             onChange={(event) => {
               setTitleEdited(true);
               setTitle(event.target.value);
@@ -68,121 +74,190 @@ export function NewRun({
         <MerchantSearch
           matters={matters}
           value={matterId}
-          disabled={busy}
           onChange={(value) => {
-            const selected = matters.find((item) => item.matter_id === value);
             setMatterId(value);
-            if (!titleEdited)
+            if (!titleEdited) {
+              const selected = matters.find((item) => item.matter_id === value);
               setTitle(
                 selected
                   ? `${field(selected.merchant.legal_name)}: review`
                   : "",
               );
+            }
           }}
         />
-        {matter && (
-          <div className="input-sections">
-            <section className="input-section">
-              <h3>Redlines</h3>
-              <InputFiles
-                source={`matters.json: ${matter.matter_id} redlines`}
-                documents={matter.documents.filter(
-                  (document) => document.bucket === "redlines",
-                )}
-              />
-            </section>
-            <section className="input-section">
-              <h3>Deal details</h3>
-              <p className="source-note">From deal registry</p>
-              <dl className="registry-details">
-                {dealDetails(matter).map((detail) => (
-                  <div key={detail.label}>
-                    <dt>{detail.label}</dt>
-                    <dd>{detail.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-            <section className="input-section">
-              <h3>Cover note</h3>
-              <InputFiles
-                source={`matters.json: ${matter.matter_id} cover note`}
-                documents={matter.documents.filter(
-                  (document) => document.bucket === "cover_note",
-                )}
-              />
-            </section>
-            <section className="input-section">
-              <h3>Supporting documents</h3>
-              <InputFiles
-                documents={matter.documents.filter(
-                  (document) => document.bucket === "supporting",
-                )}
-              />
-            </section>
-            <section className="input-section">
-              <h3>Other</h3>
-              <InputFiles
-                documents={matter.documents.filter(
-                  (document) => document.bucket === "other",
-                )}
-              />
-            </section>
-          </div>
-        )}
-        <div className="new-run-actions">
-          <button
-            className="button secondary"
-            onClick={onClose}
-            disabled={busy}
-          >
-            Cancel
-          </button>
-          <button
-            className="button primary"
-            onClick={() => void submit()}
-            disabled={
-              busy || !matter || !title.trim() || actorId !== "counsel-demo"
-            }
-          >
-            {busy ? (
-              <span className="spinner" />
-            ) : (
-              <Icon name="arrow" size={14} />
-            )}
-            Start review
-          </button>
-        </div>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }
 
-function InputFiles({
-  documents,
-  source,
+export function SupportingDocumentsPage({
+  matter,
+  files,
+  setFiles,
+  busy,
+  back,
+  start,
 }: {
-  documents: DocumentInput[];
-  source?: string;
+  matter: MatterInput;
+  files: File[];
+  setFiles: (files: File[]) => void;
+  busy: boolean;
+  back: () => void;
+  start: () => Promise<void>;
 }) {
-  if (!documents.length && !source)
-    return <p className="input-empty">No files</p>;
+  const picker = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const preventFileNavigation = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventFileNavigation);
+      window.removeEventListener("drop", preventFileNavigation);
+    };
+  }, []);
+  const supplied = matter.documents.filter(
+    (document) => document.bucket === "supporting",
+  );
+  const addFiles = (selection: File[]) => {
+    if (busy || !selection.length) return;
+    const next = [...files, ...selection];
+    if (next.length > maxFiles) {
+      setError("Choose up to five supporting files.");
+    } else if (
+      selection.some((file) => !/\.(pdf|docx|png|jpe?g)$/i.test(file.name))
+    ) {
+      setError("Choose PDF, DOCX, PNG or JPEG files.");
+    } else if (
+      selection.some((file) => !file.size || file.size > maxFileBytes)
+    ) {
+      setError("Each file must contain data and be 10 MB or less.");
+    } else if (
+      next.reduce((total, file) => total + file.size, 0) > maxUploadBytes
+    ) {
+      setError("Choose supporting files totalling 30 MB or less.");
+    } else {
+      setError("");
+      setFiles(next);
+    }
+  };
+  const submit = async () => {
+    if (busy) return;
+    setError("");
+    try {
+      await start();
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
+  };
+
   return (
-    <ul className="input-files">
-      {source && (
-        <li>
-          <Icon name="file" size={14} />
-          <strong>{source}</strong>
-        </li>
+    <div className="new-run-page">
+      <button className="back-link" onClick={back} disabled={busy}>
+        <Icon name="back" size={13} />
+        Back
+      </button>
+      <div className="page-heading">
+        <h1>Supporting documents</h1>
+        <p>{field(matter.merchant.legal_name)}</p>
+      </div>
+      {error && <ErrorBanner message={error} />}
+      <div
+        className={`supporting-dropzone${dragging && !busy ? " is-dragging" : ""}`}
+        onDragEnter={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          dragDepth.current += 1;
+          setDragging(true);
+        }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = busy ? "none" : "copy";
+        }}
+        onDragLeave={(event) => {
+          if (!event.dataTransfer.types.includes("Files")) return;
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setDragging(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          dragDepth.current = 0;
+          setDragging(false);
+          addFiles(Array.from(event.dataTransfer.files));
+        }}
+      >
+        <p>Drag and drop files here</p>
+        <button
+          className="button secondary"
+          onClick={() => picker.current?.click()}
+          disabled={busy}
+        >
+          Add files
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          accept={acceptedFiles}
+          multiple
+          hidden
+          disabled={busy}
+          aria-label="Supporting files"
+          onChange={(event) => {
+            addFiles(Array.from(event.currentTarget.files ?? []));
+            event.currentTarget.value = "";
+          }}
+        />
+        <p className="source-note">
+          PDF, DOCX, PNG or JPEG. Up to 10 MB per file.
+        </p>
+      </div>
+      {supplied.length || files.length ? (
+        <ul className="input-files">
+          {supplied.map((document) => (
+            <li key={document.document_id}>
+              <strong>{document.filename.split(/[\\/]/).pop()}</strong>
+            </li>
+          ))}
+          {files.map((file, index) => (
+            <li key={index}>
+              <strong>{file.name}</strong>
+              <button
+                className="button secondary small"
+                aria-label={`Remove ${file.name}`}
+                disabled={busy}
+                onClick={() => {
+                  setFiles(files.filter((_, position) => index !== position));
+                  setError("");
+                }}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="input-empty">No supporting documents have been added.</p>
       )}
-      {documents.map((document) => (
-        <li key={document.document_id}>
-          <Icon name="file" size={14} />
-          <div>
-            <strong>{document.filename.split(/[\\/]/).pop()}</strong>
-          </div>
-        </li>
-      ))}
-    </ul>
+      <div className="new-run-actions">
+        <button
+          className="button primary"
+          onClick={() => void submit()}
+          disabled={busy}
+        >
+          {busy ? (
+            <span className="spinner" />
+          ) : (
+            <Icon name="arrow" size={14} />
+          )}
+          {busy ? "Starting review…" : "Start review"}
+        </button>
+      </div>
+    </div>
   );
 }

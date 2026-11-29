@@ -79,14 +79,58 @@ export function fieldLabel(path: string): string {
   );
 }
 
-export function evidenceLocation(evidence: Evidence): string {
-  return evidence.kind === "metadata" || evidence.source_id === "cover_note"
-    ? fieldLabel(evidence.locator)
-    : evidence.locator;
+const wordHeading = /^\s*(\d+)\.[ \t]+([^\r\n]+?)\s*$/;
+
+export function evidenceLocation(evidence: Evidence, run: RunDetail): string {
+  if (evidence.kind === "metadata" || evidence.source_id === "cover_note") {
+    return fieldLabel(evidence.locator);
+  }
+  if (evidence.kind === "image" && evidence.page)
+    return `Image ${evidence.page}`;
+  const page = evidence.page ? `Page ${evidence.page}` : "";
+  if (evidence.kind === "docx") {
+    const headingAtCitation = wordHeading.exec(evidence.text);
+    if (headingAtCitation)
+      return `${headingAtCitation[1]}. ${headingAtCitation[2]}`;
+    const clause = /^clause\s+(\d+(?:\.\d+)+(?:\([a-z0-9]+\))?)(?:,|$)/i.exec(
+      evidence.locator,
+    )?.[1];
+    if (!clause) {
+      return /^paragraph\s/i.test(evidence.locator)
+        ? "Word document"
+        : evidence.locator;
+    }
+    const section = clause.split(".")[0];
+    const paragraph = Number(/\bparagraph (\d+)/i.exec(evidence.locator)?.[1]);
+    // Match a heading in this Word source above the cited clause.
+    const heading = run.evidence
+      .filter(
+        (item) =>
+          item.source_id === evidence.source_id &&
+          item.source_hash === evidence.source_hash &&
+          Number(/\bparagraph (\d+)/i.exec(item.locator)?.[1]) < paragraph,
+      )
+      .map((item) => wordHeading.exec(item.text))
+      .filter((item) => item?.[1] === section)
+      .at(-1);
+    return heading ? `Clause ${clause} · ${heading[2]}` : `Clause ${clause}`;
+  }
+  if (page && /^page\s+\d+$/i.test(evidence.locator)) return page;
+  return [page, evidence.locator].filter(Boolean).join(" · ");
 }
 
 export function citationLabel(run: RunDetail, evidenceId: string): string {
   const evidence = run.evidence.find((item) => item.id === evidenceId);
   if (!evidence) return "Uncited";
-  return `[${citationNumber(run, evidence)}] ${sourceName(evidence, run)} · ${evidenceLocation(evidence)}`;
+  return `[${citationNumber(run, evidence)}] ${sourceName(evidence, run)} · ${evidenceLocation(evidence, run)}`;
+}
+
+export function inlineCitationLabel(run: RunDetail, evidence: Evidence): string {
+  const number = `[${citationNumber(run, evidence)}]`;
+  const location = evidenceLocation(evidence, run);
+  return location ? `${number}, ${location}` : number;
+}
+
+export function sourceUrl(runId: string, sourceId: string) {
+  return `/api/runs/${encodeURIComponent(runId)}/sources/${encodeURIComponent(sourceId)}`;
 }

@@ -50,7 +50,8 @@ def test_direct_http_calls_cannot_bypass_review_gate(api):
     client,app,_ = api
     run = seed(app,action='escalate',classification='outside_playbook',roles=['GC'],policy_ref='PB-01')
     for suffix in ['complete','escalations']:
-        response=client.post(f'/api/runs/{run["id"]}/{suffix}',json=request_body(run))
+        decision = {'action':'escalate','reason':'The exception requires approval.'} if suffix == 'complete' else {}
+        response=client.post(f'/api/runs/{run["id"]}/{suffix}',json=request_body(run, **decision))
         assert response.status_code == 409
     response=client.get(f'/api/runs/{run["id"]}/export.xlsx')
     assert response.status_code == 409
@@ -58,6 +59,74 @@ def test_direct_http_calls_cannot_bypass_review_gate(api):
     actions=[event['action'] for event in app.state.store.events(run['id'])]
     assert actions.count('action_blocked') >= 2
     assert 'export_blocked' in actions
+
+
+@pytest.mark.parametrize('previous_draft', ['', 'An older Sales update.'])
+def test_save_review_records_decision_comment_and_sales_update_together(api, previous_draft):
+    client, app, _ = api
+    run = seed(app)
+    store = app.state.store
+    run['summary'].update(text=previous_draft, stale=True)
+    store.save(run)
+    url = f'/api/runs/{run["id"]}'
+    comment = 'Ask the merchant to confirm the revised terms.'
+    sales_update = 'Legal has reviewed the proposed terms. Ask the merchant to confirm the revision.'
+    body = request_body(run, action='negotiate', reason=comment, summary_text=sales_update)
+
+    blocked = client.post(f'{url}/complete', json=body)
+    assert blocked.status_code == 409
+    saved = store.get(run['id'])
+    assert not saved['reviewed'] and not saved.get('review_decision')
+    assert saved['summary'] == run['summary']
+    assert not any(event['action'] == 'review_completed' for event in store.events(run['id']))
+
+    clause, = run['clauses']
+    for citation in clause['assessment']['citations']:
+        opened = client.post(f'{url}/evidence/{citation["evidence_id"]}/view', json=request_body(run))
+        assert opened.status_code == 200
+    confirmed = client.post(f'{url}/clauses/{clause["amendment"]["id"]}/confirm', json=request_body(run))
+    assert confirmed.status_code == 200
+
+    for _ in range(2):
+        completed = client.post(f'{url}/complete', json=body)
+        assert completed.status_code == 200
+        result = completed.json()
+        assert result['reviewed'] and result['can_export']
+        assert result['review_decision']['action'] == 'negotiate'
+        assert result['review_decision']['reason'] == comment
+        assert result['summary']['text'] == sales_update
+        assert result['summary']['edited'] and not result['summary']['stale']
+    assert sum(event['action'] == 'review_completed' for event in store.events(run['id'])) == 1
+
+    edited = client.put(f'{url}/summary', json=request_body(run, text='Follow up with the merchant tomorrow.'))
+    assert edited.status_code == 200
+    assert edited.json()['summary']['text'] == 'Follow up with the merchant tomorrow.'
+    assert edited.json()['review_decision'] == result['review_decision']
+    if previous_draft:
+        assert edited.json()['summary']['ai_draft'] == {
+            'text': previous_draft, 'evidence_ids': run['summary']['evidence_ids'],
+        }
+    else:
+        assert 'ai_draft' not in edited.json()['summary']
+
+
+@pytest.mark.parametrize('edit', [False, True])
+def test_counsel_can_accept_deal_summary_before_clause_review_is_complete(api, edit):
+    client, app, _ = api
+    run = seed(app)
+    original = run['summary']
+    text = 'Counsel will confirm the proposed signature timing.' if edit else original['text']
+    url = f'/api/runs/{run["id"]}'
+
+    accepted = client.put(f'{url}/summary', json=request_body(run, text=text))
+    assert accepted.status_code == 200
+    state = client.get(url).json()
+    assert not state['reviewed'] and not state['can_complete'] and not state['can_export']
+    assert state['summary']['accepted'] and state['summary']['edited'] is edit
+    assert state['summary']['text'] == text
+    assert state['summary']['ai_draft'] == {
+        'text': original['text'], 'evidence_ids': original['evidence_ids'],
+    }
 
 
 def test_view_record_does_not_allow_confirmation_by_wrong_role(api):
@@ -73,6 +142,45 @@ def test_view_record_does_not_allow_confirmation_by_wrong_role(api):
     assert not app.state.store.get(run['id'])['clauses'][0]['confirmed']
 
 
+def test_document_open_covers_evidence_without_recording_a_passage_view(api):
+    client, app, _ = api
+    run = seed(app)
+    url = f'/api/runs/{run["id"]}/evidence/fixture-source/view'
+    opened = client.post(url, json=request_body(run, whole_document=True))
+    assert opened.status_code == 200
+    assert 'fixture-source' in opened.json()['document_covered_evidence_ids']
+    assert opened.json()['viewed_evidence_ids'] == []
+
+    cited = client.post(url, json=request_body(run))
+    assert cited.status_code == 200
+    assert cited.json()['viewed_evidence_ids'] == ['fixture-source']
+    actions = [event['action'] for event in app.state.store.events(run['id'])]
+    assert actions.count('document_opened') == 1
+    assert actions.count('evidence_viewed') == 1
+
+
+def test_only_counsel_can_start_a_ready_review_and_the_event_is_idempotent(api):
+    client, app, _ = api
+    run = seed(app)
+    url = f'/api/runs/{run["id"]}'
+    assert client.get(url).json()['matter_status'] == 'ready_for_review'
+    assert client.post(url + '/review/start', json=request_body(run, actor_id='gc-demo')).status_code == 409
+    run['status'] = 'validating'
+    app.state.store.save(run)
+    assert client.get(url).json()['matter_status'] == 'processing'
+    assert client.post(url + '/review/start', json=request_body(run)).status_code == 409
+
+    run['status'] = 'ready'
+    app.state.store.save(run)
+    for _ in range(2):
+        result = client.post(url + '/review/start', json=request_body(run))
+        assert result.status_code == 200
+        assert result.json()['matter_status'] == 'in_progress'
+        assert not result.json()['reviewed']
+    assert client.get(url).json()['matter_status'] == 'in_progress'
+    assert sum(event['action'] == 'review_started' for event in app.state.store.events(run['id'])) == 1
+
+
 def test_unknown_identity_is_rejected_without_mutating_state(api):
     client,app,_=api
     run=seed(app)
@@ -85,7 +193,8 @@ def test_unknown_identity_is_rejected_without_mutating_state(api):
 def test_role_and_version_denials_are_recorded_in_history(api):
     client,app,_=api
     run=seed(app)
-    for body in [request_body(run,actor_id='gc-demo'),request_body(run,expected_version=999)]:
+    decision = {'action':'negotiate','reason':'Clarify the scope before proceeding.'}
+    for body in [request_body(run,actor_id='gc-demo',**decision), request_body(run,expected_version=999,**decision)]:
         response=client.post(f'/api/runs/{run["id"]}/complete',json=body)
         assert response.status_code == 409
     events=app.state.store.events(run['id'])
@@ -182,6 +291,96 @@ def test_run_creation_retains_explicit_current_date_without_calling_model(api,mo
     assert len(calls)==1
 
 
+def test_supporting_upload_preserves_registry_inputs_and_is_scoped_to_the_run(api, monkeypatch):
+    from backend.app.model_client import ModelError
+
+    client, app, settings = api
+    (settings.root / 'matters.json').write_bytes((ROOT / 'matters.json').read_bytes())
+    # Exercise the default layout, where private upload storage sits under the input root.
+    settings.input_root = settings.root
+    jobs = []
+    monkeypatch.setattr(app.state.worker, 'submit', lambda *args: jobs.append(args))
+
+    def no_model(*args, **kwargs):
+        raise ModelError('Model disabled for this test.', 'needs_configuration')
+
+    monkeypatch.setattr('backend.app.model_client.generate', no_model)
+    registry = client.get('/api/matters').json()[0]
+    content = next((ROOT / 'data').glob('M-002*.docx')).read_bytes()
+    response = client.post('/api/runs/with-supporting-documents', headers={'X-Verity-Upload': '1'},
+                           data={'title': 'Supporting evidence', 'matter_id': registry['matter_id'],
+                                 'actor_id': 'counsel-demo'},
+                           files={'files': ('Prior agreement.docx', content)})
+    assert response.status_code == 201, response.text
+    run_id = response.json()['id']
+    (process, *args), = jobs
+    process(*args)
+    run = app.state.store.get(run_id)
+    assert run['matter']['cover_note'] == registry['cover_note']
+    assert [item['clause_ref'] for item in run['amendments']] == [item['clause_ref'] for item in registry['redlines']]
+    row, = run['matter']['documents']
+    assert row['role'] == row['bucket'] == 'supporting'
+    source_id = row['document_id']
+    assert any(item['source_id'] == source_id for item in run['evidence'])
+    original = client.get(f'/api/runs/{run_id}/sources/{source_id}')
+    assert original.status_code == 200 and original.content == content
+    assert original.headers['content-disposition'].startswith('attachment;')
+
+    other = seed(app)
+    assert client.get(f'/api/runs/{other["id"]}/sources/{source_id}').status_code == 404
+    # A general manifest may refer only to its own uploaded sources.
+    for path in (row['filename'], f'state/uploads/{run_id}/{row["filename"].split("/", 1)[1]}'):
+        other['documents'] = [{**run['documents'][0], 'filename': path}]
+        app.state.store.save(other)
+        assert client.get(f'/api/runs/{other["id"]}/sources/{source_id}').status_code == 409
+
+
+@pytest.mark.parametrize('actor_id, header, filename, expected', [
+    ('counsel-demo', False, 'valid.pdf', 403),
+    ('gc-demo', True, 'valid.pdf', 409),
+    ('counsel-demo', True, '../valid.pdf', 422),
+    ('counsel-demo', True, 'script.html', 415),
+    ('counsel-demo', True, 'invalid.pdf', 422),
+])
+def test_rejected_upload_creates_no_run_or_files(api, monkeypatch, actor_id, header, filename, expected):
+    client, app, settings = api
+    (settings.root / 'matters.json').write_bytes((ROOT / 'matters.json').read_bytes())
+    jobs = []
+    monkeypatch.setattr(app.state.worker, 'submit', lambda *args: jobs.append(args))
+    response = client.post('/api/runs/with-supporting-documents',
+                           headers={'X-Verity-Upload': '1'} if header else {},
+                           data={'title': 'Supporting evidence', 'matter_id': 'M-001', 'actor_id': actor_id},
+                           files={'files': (filename, b'invalid content')})
+    assert response.status_code == expected, response.text
+    assert not jobs and not app.state.store.list()
+    assert not list((settings.state_dir / 'uploads').glob('*'))
+
+
+def test_upload_body_is_bounded_before_saving(api, monkeypatch):
+    client, app, settings = api
+    monkeypatch.setattr('backend.app.uploads.MAX_UPLOAD_BYTES', 64)
+    monkeypatch.setattr('backend.app.uploads.FORM_OVERHEAD', 0)
+    response = client.post('/api/runs/with-supporting-documents', headers={'X-Verity-Upload': '1'},
+                           files={'files': ('large.pdf', b'X' * 300)})
+    assert response.status_code == 413
+    assert not app.state.store.list() and not (settings.state_dir / 'uploads').exists()
+
+
+def test_upload_batch_with_invalid_file_keeps_no_originals(api, monkeypatch):
+    client, app, settings = api
+    (settings.root / 'matters.json').write_bytes((ROOT / 'matters.json').read_bytes())
+    jobs = []
+    monkeypatch.setattr(app.state.worker, 'submit', lambda *args: jobs.append(args))
+    pdf = (ROOT / 'data/M-004_Northmere_Order_Form.pdf').read_bytes()
+    response = client.post('/api/runs/with-supporting-documents', headers={'X-Verity-Upload': '1'},
+                           data={'title': 'Upload batch', 'matter_id': 'M-001', 'actor_id': 'counsel-demo'},
+                           files=[('files', ('Order form.pdf', pdf)), ('files', ('Broken.pdf', b'%PDF-broken'))])
+    assert response.status_code == 422
+    assert 'Broken.pdf' in response.json()['detail']
+    assert not jobs and not app.state.store.list()
+    assert not list((settings.state_dir / 'uploads').iterdir())
+
+
 def test_summary_generation_preserves_views_recorded_during_model_call(api,monkeypatch):
     client,app,_=api
     run=seed(app)
@@ -231,6 +430,24 @@ def test_summary_generation_cannot_overwrite_a_concurrent_user_summary_edit(api,
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 409
     assert app.state.store.get(run['id'])['summary']['text']=='User edit must be preserved.'
+
+
+def test_summary_regeneration_keeps_counsel_copy_separate_from_ai_draft(api, monkeypatch):
+    client, app, _ = api
+    run = seed(app)
+    run['summary'].update(text='Counsel’s saved summary.', edited=True)
+    app.state.store.save(run)
+    draft = {
+        'text': 'Counsel has reviewed the proposed terms. The terms are accepted. Confirm timing with the merchant.',
+        'evidence_ids': ['fixture-source'],
+    }
+    monkeypatch.setattr('backend.app.model_client.generate', lambda *a, **kw: (draft, {'task': 'summary'}))
+
+    response = client.post(f'/api/runs/{run["id"]}/summary/refresh', json=request_body(run))
+
+    assert response.status_code == 200
+    summary = app.state.store.get(run['id'])['summary']
+    assert summary == {**run['summary'], 'ai_draft': draft}
 
 
 def test_retry_cannot_replace_an_edited_ready_summary(api, monkeypatch):
@@ -351,7 +568,7 @@ def test_archive_and_restore_preserve_processing_or_signed_review(api, state):
     archived = response.json()
     assert archived['archived'] and archived['archived_at']
     assert archived['status'] == run['status'] and archived['version'] == original_version
-    assert archived['clauses'] and archived['matter_status'] == ('signed' if state == 'signed' else 'in_progress')
+    assert archived['clauses'] and archived['matter_status'] == ('signed' if state == 'signed' else 'processing')
     assert not client.get('/api/runs').json()
     included = client.get('/api/runs?include_archived=true').json()
     assert len(included) == 1 and included[0]['archived']
@@ -467,7 +684,8 @@ def test_specialists_and_unknown_identities_cannot_start_new_runs(api, monkeypat
     assert not queued and not app.state.store.list()
 
 
-def test_return_decision_exposes_returned_status_without_bypassing_review(api):
+@pytest.mark.parametrize('decision', ['decline', 'return'])
+def test_returned_matter_requires_a_comment_and_cannot_bypass_review(api, decision):
     client, app, _ = api
     run = seed(app,action='escalate',classification='outside_playbook',roles=['GC'],policy_ref='PB-01')
     finish_review(run)
@@ -479,14 +697,19 @@ def test_return_decision_exposes_returned_status_without_bypassing_review(api):
         response = client.post(f'/api/runs/{run["id"]}/evidence/{citation["evidence_id"]}/view',
                                json=request_body(run,actor_id='gc-demo'))
         assert response.status_code == 200
-    response = client.post(f'/api/runs/{run["id"]}/escalations/{packet["id"]}/decisions',json={
-        'amendment_id':'new-amendment','actor_id':'gc-demo','decision':'return',
-        'reason':'Amend these terms before reconsideration.'})
+    endpoint = f'/api/runs/{run["id"]}/escalations/{packet["id"]}/decisions'
+    body = {'amendment_id':'new-amendment','actor_id':'gc-demo','decision':decision}
+    for comment in ({}, {'reason':'   '}):
+        assert client.post(endpoint, json={**body, **comment}).status_code == 422
+    reason = 'The proposed exception is outside our position.'
+    response = client.post(endpoint, json={**body, 'reason':reason})
     assert response.status_code == 200
     assert response.json()['matter_status'] == 'returned'
+    assert response.json()['escalations'][-1]['clauses'][0]['decisions']['GC']['reason'] == reason
     assert client.get(f'/api/runs/{run["id"]}').json()['matter_status'] == 'returned'
     assert client.get('/api/runs').json()[0]['matter_status'] == 'returned'
-    assert client.post(f'/api/runs/{run["id"]}/complete',json=request_body(run)).status_code == 409
+    assert client.post(f'/api/runs/{run["id"]}/complete',json=request_body(run,action='negotiate',
+        reason='Awaiting revised terms.')).status_code == 409
     assert client.get(f'/api/runs/{run["id"]}/export.xlsx').status_code == 409
 
 

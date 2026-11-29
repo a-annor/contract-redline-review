@@ -50,7 +50,7 @@ def overview(records, store, **kwargs):
 
 def test_empty_overview_is_zero_or_unknown_without_legacy_analytics(store):
     result = overview([], store)
-    assert result['totals'] == {'matters':0,'waiting_decisions':0,'failed':0}
+    assert result['totals'] == {'matters':0,'completed_reviews':0,'waiting_decisions':0,'escalated_matters':0}
     assert result['status_counts'] == dict.fromkeys(MATTER_STATUSES, 0)
     assert result['classifications'] == CLASSIFICATIONS
     assert result['turnaround']['review'] == {'average_seconds':None,'sample_size':0,'omitted_samples':0}
@@ -63,35 +63,44 @@ def test_empty_overview_is_zero_or_unknown_without_legacy_analytics(store):
     assert not removed_fields & result.keys()
 
 
-def test_current_workload_uses_canonical_statuses_and_excludes_archives(store):
+def test_current_workload_excludes_failed_and_archived_runs(store):
     processing = prepared(store)
     processing.update(status='assessing', clauses=[])
     review = prepared(store)
+    started = prepared(store)
+    started['review_started_version'] = started['version']
     escalated, _ = packet(store)
     returned, returned_packet = packet(store)
     returned_packet['clauses'][0]['decisions']['GC'] = {'decision':'return'}
+    returned['reviewed'] = False
     completed, completed_packet = packet(store)
     completed_packet['clauses'][0]['decisions'] = {
-        'GC':{'decision':'approve'}, 'FIN':{'decision':'decline'},
+        'GC':{'decision':'approve'}, 'FIN':{'decision':'approve'},
     }
     negotiated = prepared(store)
+    finish_review(negotiated)
     negotiated['lifecycle'] = 'negotiated'
     signed = prepared(store)
+    finish_review(signed)
     signed['lifecycle'] = 'signed'
     failed = prepared(store)
     failed.update(status='rate_limited', clauses=[])
     archived = prepared(store)
+    finish_review(archived)
     archived['archived'] = True
-    result = overview([processing,review,escalated,returned,completed,negotiated,signed,failed,archived],store)
-    assert result['status_counts'] == dict.fromkeys(MATTER_STATUSES, 1)
-    assert result['totals'] == {'matters':8,'waiting_decisions':3,'failed':1}
+    result = overview([processing,review,started,escalated,returned,completed,negotiated,signed,failed,archived],store)
+    assert result['status_counts'] == {**dict.fromkeys(MATTER_STATUSES, 1), 'escalated': 2}
+    assert result['totals'] == {'matters':8,'completed_reviews':4,'waiting_decisions':3,'escalated_matters':2}
 
 
 @pytest.mark.parametrize('status', ['needs_configuration','rate_limited','review_required','failed'])
-def test_processing_failures_share_the_canonical_failed_status(store, status):
+def test_processing_failures_are_excluded_from_current_overview(store, status):
     run = prepared(store)
+    finish_review(run)
     run['status'] = status
-    assert overview([run],store)['totals']['failed'] == 1
+    result = overview([run], store)
+    assert result['status_counts'] == dict.fromkeys(MATTER_STATUSES, 0)
+    assert not any(result['totals'].values())
 
 
 def test_waiting_counts_unique_frozen_role_clause_requests_and_exact_owner_filter(store):
@@ -131,7 +140,7 @@ def test_area_owners_come_from_policy_plus_explicit_specialists_not_cc_or_metada
     assert assessment_roles({'policy_refs':['unknown'],'approval_roles':['made-up']},catalog) == set()
     unprocessed = store.create_run('GC FIN privacy', {'matter_id':'unprocessed','merchant':{},'deal':{}})
     unprocessed['status'] = 'failed'
-    assert overview([unprocessed],store)['totals']['matters'] == 1
+    assert overview([unprocessed],store)['totals']['matters'] == 0
     assert overview([unprocessed],store,area='GC')['totals']['matters'] == 0
 
 

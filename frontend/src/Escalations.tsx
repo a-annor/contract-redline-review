@@ -76,7 +76,7 @@ export function Escalations({
                 <p className="source-note">Submitted terms</p>
                 <h3>
                   {submission.stale
-                    ? "Superseded terms: renewed submission required"
+                    ? "Superseded terms"
                     : "Escalation decision packet"}
                 </h3>
               </div>
@@ -84,6 +84,14 @@ export function Escalations({
                 {submission.stale ? "Superseded" : "Submitted"}
               </Pill>
             </div>
+            {submission.review_decision && (
+              <div className="context-section">
+                <h3>Counsel’s reason for escalation</h3>
+                <p className="assessment-copy">
+                  {submission.review_decision.reason}
+                </p>
+              </div>
+            )}
             {submission.clauses.map((clause) => {
               const requiredEvidenceIds = [
                 ...new Set([

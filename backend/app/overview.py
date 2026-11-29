@@ -8,8 +8,8 @@ from .policy import policy_catalog
 from .store import Store
 
 MATTER_STATUSES = (
-    'ready_for_review', 'in_progress', 'escalated', 'returned',
-    'escalation_completed', 'negotiated', 'signed', 'failed',
+    'processing', 'ready_for_review', 'in_progress', 'escalated', 'returned',
+    'negotiated', 'signed',
 )
 AREAS = [{'value': 'all', 'label': 'All areas'}] + [
     {'value': actor['role'], 'label': actor['name']}
@@ -123,7 +123,7 @@ def build_overview(
     today = today or datetime.now(timezone.utc).date()
     start = period_start(period, today)
     status_counts = dict.fromkeys(MATTER_STATUSES, 0)
-    current_matters = 0
+    completed_reviews = 0
     decision_states = {}
     workload, classified = {}, {}
     review_samples, review_omitted = [], 0
@@ -138,8 +138,9 @@ def build_overview(
         current = None
         if not run.get('archived', False) and current_matches:
             current = workflow.detail(run, store)
-            current_matters += 1
+        if current and current['matter_status'] in status_counts:
             status_counts[current['matter_status']] += 1
+            completed_reviews += int(current['reviewed'])
             for submission in run['escalations']:
                 if submission['stale'] or submission['version'] != run['version']:
                     continue
@@ -228,9 +229,10 @@ def build_overview(
     }
     return {
         'totals': {
-            'matters': current_matters,
+            'matters': sum(status_counts.values()),
+            'completed_reviews': completed_reviews,
             'waiting_decisions': decision_counts['needs_review'],
-            'failed': status_counts['failed'],
+            'escalated_matters': status_counts['escalated'],
         },
         'status_counts': status_counts,
         # Count active submitted terms across all dates.

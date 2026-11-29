@@ -7,6 +7,9 @@
   font-size: var(--text-xs);
   font-weight: 600;
   vertical-align: baseline;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 .inline-citation:hover {
   background: var(--color-surface-soft);

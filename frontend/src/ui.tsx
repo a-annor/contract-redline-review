@@ -111,6 +111,7 @@ export function Icon({ name, size = 16 }: { name: string; size?: number }) {
 }
 
 const labels: Record<string, string> = {
+  processing: "Processing",
   in_progress: "In progress",
   ready_for_review: "Ready for review",
   negotiated: "Negotiated",
@@ -132,7 +133,7 @@ const labels: Record<string, string> = {
   extracting: "Reading documents",
   assessing: "Reviewing changes",
   validating: "Checking findings",
-  summarizing: "Preparing Sales update",
+  summarizing: "Preparing deal summary",
   needs_configuration: "Review unavailable",
   rate_limited: "Waiting to continue",
   review_required: "Needs attention",
@@ -186,6 +187,7 @@ export function Pill({
           ].includes(value ?? "")
         ? "amber"
         : [
+              "processing",
               "ready_for_review",
               "in_progress",
               "extracting",

@@ -5,7 +5,11 @@ import "./overview.css";
 
 interface OverviewData {
   filters: { areas: { value: string; label: string }[] };
-  totals: { matters: number; waiting_decisions: number; failed: number };
+  totals: {
+    completed_reviews: number;
+    waiting_decisions: number;
+    escalated_matters: number;
+  };
   status_counts: Record<string, number>;
   decision_counts: Record<
     "needs_review" | "accepted" | "declined" | "returned",
@@ -140,9 +144,9 @@ export function Overview({
             <section className="gc-section">
               <div className="gc-totals">
                 {[
-                  ["Total matters", data.totals.matters],
+                  ["Completed reviews", data.totals.completed_reviews],
                   ["Waiting decisions", data.totals.waiting_decisions],
-                  ["Failed reviews", data.totals.failed],
+                  ["Escalated matters", data.totals.escalated_matters],
                 ].map(([label, value]) => (
                   <div className="gc-total" key={label}>
                     <span>{label}</span>
@@ -159,11 +163,11 @@ export function Overview({
                 </div>
               </div>
               <div className="gc-trend-grid">
-                <div>
+                <div className="gc-chart-card">
                   <h3>Current matter status</h3>
                   <StatusChart counts={data.status_counts} />
                 </div>
-                <div>
+                <div className="gc-chart-card">
                   <h3>Weekly workload</h3>
                   <TrendChart
                     dates={data.weekly_counts.map((day) => day.date)}
@@ -197,10 +201,8 @@ export function Overview({
             </section>
             <section className="gc-section gc-exceptions">
               <div className="gc-trend-grid">
-                <div>
-                  <div className="gc-paired-plot-header">
-                    <h3>Escalation decisions</h3>
-                  </div>
+                <div className="gc-chart-card">
+                  <h3>Escalation decisions</h3>
                   <CountChart
                     title="Escalation decisions"
                     rows={[
@@ -231,33 +233,21 @@ export function Overview({
                     }))}
                   />
                 </div>
-                <div>
-                  <div className="gc-paired-plot-header">
-                    <h3>Amendment classifications</h3>
-                    {!data.classification_trend.some((week) =>
-                      Object.values(week.counts).some((count) => count > 0),
-                    ) && (
-                      <p className="gc-empty">
-                        No assessments recorded in this period.
-                      </p>
-                    )}
-                  </div>
-                  {data.classification_trend.length > 0 && (
-                    <TrendChart
-                      dates={data.classification_trend.map((week) => week.date)}
-                      series={data.classifications.map((category, index) => ({
-                        label: category.label,
-                        color:
-                          categoryColors[
-                            classificationIds.indexOf(category.id)
-                          ] ?? categoryColors[index % 4],
-                        values: data.classification_trend.map(
-                          (week) => week.counts[category.id] ?? 0,
-                        ),
-                      }))}
-                      empty="No assessments recorded in this period."
-                    />
-                  )}
+                <div className="gc-chart-card">
+                  <h3>Amendment classifications</h3>
+                  <TrendChart
+                    dates={data.classification_trend.map((week) => week.date)}
+                    series={data.classifications.map((category, index) => ({
+                      label: category.label,
+                      color:
+                        categoryColors[
+                          classificationIds.indexOf(category.id)
+                        ] ?? categoryColors[index % 4],
+                      values: data.classification_trend.map(
+                        (week) => week.counts[category.id] ?? 0,
+                      ),
+                    }))}
+                  />
                 </div>
               </div>
             </section>
@@ -307,17 +297,15 @@ function integerAxis(maximum: number) {
   };
 }
 
-/** Matter lifecycle order is deliberate; failed processing remains last. */
 function StatusChart({ counts }: { counts: Record<string, number> }) {
   const statuses = [
+    { value: "processing", lines: ["Processing"] },
     { value: "ready_for_review", lines: ["Ready for", "review"] },
     { value: "in_progress", lines: ["In", "progress"] },
     { value: "escalated", lines: ["Escalated"] },
     { value: "returned", lines: ["Returned"] },
-    { value: "escalation_completed", lines: ["Escalation", "completed"] },
     { value: "negotiated", lines: ["Negotiated"] },
     { value: "signed", lines: ["Signed"] },
-    { value: "failed", lines: ["Failed"] },
   ];
   return (
     <CountChart
@@ -433,7 +421,7 @@ function TrendChart({
 }: {
   dates: string[];
   series: { label: string; color: string; values: number[] }[];
-  empty: string;
+  empty?: string;
 }) {
   const chart = useChartWidth(dates.length > 0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -447,8 +435,8 @@ function TrendChart({
   if (!dates.length)
     return (
       <div className="gc-trend" ref={chart.ref}>
-        <p className="gc-empty">{empty}</p>
-        <ChartLegend series={series} />
+        {empty && <p className="gc-empty">{empty}</p>}
+        <ChartLegend series={series} selectedIndex={0} />
       </div>
     );
   const width = chart.width;
@@ -597,29 +585,25 @@ function TrendChart({
         aria-atomic="true"
       >
         <strong>Week of {formatDate(dates[selectedIndex])}</strong>
-        <ul>
-          {series.map((item) => (
-            <li key={item.label}>
-              {item.label}: <strong>{item.values[selectedIndex]}</strong>
-            </li>
-          ))}
-        </ul>
+        <ChartLegend series={series} selectedIndex={selectedIndex} />
       </div>
-      <ChartLegend series={series} />
     </div>
   );
 }
 
 function ChartLegend({
   series,
+  selectedIndex,
 }: {
   series: { label: string; color: string; values: number[] }[];
+  selectedIndex: number;
 }) {
   return (
     <ul className="gc-legend">
       {series.map((item) => (
         <li key={item.label}>
           <span
+            className="gc-legend-swatch"
             style={{
               color: item.color,
               borderTopStyle: linePatterns[
@@ -631,7 +615,9 @@ function ChartLegend({
             }}
             aria-hidden="true"
           />
-          {item.label}: {item.values.reduce((sum, value) => sum + value, 0)}
+          <span>
+            {item.label}: <strong>{item.values[selectedIndex] ?? 0}</strong>
+          </span>
         </li>
       ))}
     </ul>

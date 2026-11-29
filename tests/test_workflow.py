@@ -152,7 +152,8 @@ def test_undetermined_assessment_does_not_become_ready_to_sign(tmp_path):
 
 
 def test_override_preserves_proposal_and_invalidates_review(tmp_path):
-    run = ready_run(Store(tmp_path / 'reviews.sqlite3'))
+    store = Store(tmp_path / 'reviews.sqlite3')
+    run = ready_run(store)
     finish_review(run)
     original = deepcopy(run['clauses'][0]['original_assessment'])
     old,new = override_clause(run,'new-amendment',ClauseUpdate(expected_version=1,
@@ -163,6 +164,10 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     assert not run['reviewed']
     assert not run['clauses'][0]['confirmed']
     assert run['summary']['stale']
+    state = detail(run, store)
+    assert state['next_step'] == 'negotiate'
+    assert state['ai_recommendation']['action'] == 'ready_to_sign'
+    assert 'All proposed changes are acceptable' in state['ai_recommendation']['reason']
     with pytest.raises(WorkflowError,match='changed'):
         check_version(run,1)
 
@@ -247,7 +252,7 @@ def test_declined_or_returned_terms_require_a_revised_position(tmp_path,decision
     assert next_step(run) == 'negotiate'
     assert gate(run)
     assert not run['reviewed']
-    assert detail(run, store)['matter_status'] == ('returned' if decision == 'return' else 'escalation_completed')
+    assert detail(run, store)['matter_status'] == 'returned'
 
 
 def test_changed_terms_cannot_use_old_escalation_signoff(tmp_path):
@@ -341,7 +346,7 @@ def test_new_terms_reset_negotiated_status(tmp_path):
 def test_one_matter_status_tracks_preparation_review_and_failures(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = make_run(store)
-    assert detail(run, store)['matter_status'] == 'in_progress'
+    assert detail(run, store)['matter_status'] == 'processing'
     run = ready_run(store)
     assert detail(run, store)['matter_status'] == 'ready_for_review'
     run['status'] = 'failed'
@@ -395,6 +400,7 @@ def test_returned_has_priority_over_a_joint_pending_decision(tmp_path):
     state = detail(run, store)
     assert state['escalated'] and state['matter_status'] == 'returned'
     assert next_step(run) == 'negotiate'
+    assert state['ai_recommendation']['action'] == 'escalate'
 
 
 @pytest.mark.parametrize('change', ['stale','old_version','unrelated_clause','unrelated_role'])
@@ -417,7 +423,7 @@ def test_returned_requires_a_ready_review_and_does_not_mask_processing_failures(
     store = Store(tmp_path / 'reviews.sqlite3')
     run, _ = returned_review(store)
     run['status'] = status
-    expected = 'in_progress' if status == 'assessing' else 'failed'
+    expected = 'processing' if status == 'assessing' else 'failed'
     assert detail(run, store)['matter_status'] == expected
 
 
@@ -434,7 +440,7 @@ def test_signed_lifecycle_remains_immutable_and_takes_precedence(tmp_path):
         ))
 
 
-def test_completed_escalation_records_decision_stage_then_yields_to_lifecycle(tmp_path):
+def test_accepted_escalation_stays_escalated_until_signature_is_recorded(tmp_path):
     from backend.app.workflow import record_lifecycle
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
@@ -445,17 +451,19 @@ def test_completed_escalation_records_decision_stage_then_yields_to_lifecycle(tm
         amendment_id='new-amendment', actor_id='gc-demo', decision='approve', reason='Approve these exact terms.',
     ))
     state = detail(run, store)
-    assert state['matter_status'] == 'escalation_completed'
+    assert state['matter_status'] == 'escalated'
     assert not state['escalated'] and next_step(run) == 'ready_to_sign'
     assert not state['can_export']  # The changed Sales summary still needs reconciliation.
+    with pytest.raises(WorkflowError, match='Complete review'):
+        record_lifecycle(run, 'signed', 'counsel-demo')
     run['summary'].update(text='Approved terms are ready for signature.', stale=False, edited=True)
-    record_lifecycle(run, 'negotiated', 'counsel-demo')
-    assert detail(run, store)['matter_status'] == 'negotiated'
+    with pytest.raises(WorkflowError, match='once the agreement has been signed'):
+        record_lifecycle(run, 'negotiated', 'counsel-demo')
     record_lifecycle(run, 'signed', 'counsel-demo')
     assert detail(run, store)['matter_status'] == 'signed'
 
 
-def test_declined_completed_escalation_does_not_clear_negotiation_or_review(tmp_path):
+def test_declined_escalation_returns_matter_and_keeps_negotiation_blocked(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
     finish_review(run)
@@ -465,7 +473,7 @@ def test_declined_completed_escalation_does_not_clear_negotiation_or_review(tmp_
         amendment_id='new-amendment', actor_id='gc-demo', decision='decline', reason='Negotiate another position.',
     ))
     state = detail(run, store)
-    assert state['matter_status'] == 'escalation_completed'
+    assert state['matter_status'] == 'returned'
     assert state['next_step'] == 'negotiate' and state['blockers']
     assert not state['can_complete'] and not state['can_export'] and not run['reviewed']
     override_clause(run, 'new-amendment', ClauseUpdate(
@@ -480,7 +488,7 @@ def test_declined_completed_escalation_does_not_clear_negotiation_or_review(tmp_
 
 
 @pytest.mark.parametrize('case', ['no_packet','stale','old_version','other_clause','other_role','unknown_decision','not_ready'])
-def test_completed_escalation_requires_current_relevant_recorded_decisions(tmp_path, case):
+def test_signature_requires_relevant_decisions_on_current_terms(tmp_path, case):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
     finish_review(run)
@@ -500,7 +508,7 @@ def test_completed_escalation_requires_current_relevant_recorded_decisions(tmp_p
         submission['clauses'][0]['decisions']['GC']['decision'] = 'unknown'
     else:
         run['status'] = 'failed'
-    assert detail(run, store)['matter_status'] != 'escalation_completed'
+    assert next_step(run) != 'ready_to_sign'
 
 
 def test_joint_escalation_waits_for_every_decision_and_return_keeps_priority(tmp_path):
@@ -515,5 +523,5 @@ def test_joint_escalation_waits_for_every_decision_and_return_keeps_priority(tmp
     assert detail(run, store)['matter_status'] == 'returned'
     submission['clauses'][0]['decisions']['FIN']['decision'] = 'decline'
     state = detail(run, store)
-    assert state['matter_status'] == 'escalation_completed'
+    assert state['matter_status'] == 'returned'
     assert state['next_step'] == 'negotiate'

@@ -16,9 +16,13 @@ export async function request<T>(
 ): Promise<T> {
   let response: Response;
   try {
+    const headers = new Headers(options?.headers);
+    if (!(options?.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
     response = await fetch(`/api${path}`, {
       ...options,
-      headers: { "Content-Type": "application/json", ...options?.headers },
+      headers,
     });
   } catch {
     throw new Error(

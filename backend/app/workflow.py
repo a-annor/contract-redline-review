@@ -4,9 +4,13 @@ The model proposes a position. These functions enforce who can change it and
 which version was actually reviewed, independently of the browser controls.
 """
 from copy import deepcopy
+from textwrap import shorten
 from .policy import policy_catalog
 from .store import now
 from .document_review import document_coverage, required_document_keys
+
+PROCESSING_STATUSES = {'queued', 'extracting', 'assessing', 'validating', 'summarizing'}
+RETURN_DECISIONS = {'decline', 'return'}
 
 ACTORS = [
     {'id': 'counsel-demo', 'name': 'Commercial Counsel', 'role': 'CC'},
@@ -51,7 +55,10 @@ def record_lifecycle(run, status, actor_id):
         raise WorkflowError('Choose negotiated or signed.')
     if not run['reviewed'] or gate(run) or next_step(run) != 'ready_to_sign':
         raise WorkflowError('Complete review and resolve all negotiation blockers and sign-offs first.')
-    if status == 'signed' and run.get('lifecycle') != 'negotiated':
+    has_escalation = bool(current_escalations(run))
+    if status == 'negotiated' and has_escalation:
+        raise WorkflowError('Record this matter as signed once the agreement has been signed.')
+    if status == 'signed' and run.get('lifecycle') != 'negotiated' and not has_escalation:
         raise WorkflowError('Record the matter as negotiated before recording it as signed.')
     if run.get('lifecycle') == status:
         raise WorkflowError('This matter already has that status.')
@@ -74,10 +81,17 @@ def required_evidence(clause):
     return sorted(ids)
 
 
+def cover_note_evidence(run):
+    return {citation['evidence_id'] for citation in run.get('cover_note_citations', [])}
+
+
+def current_escalations(run):
+    return [submission for submission in run['escalations']
+            if not submission['stale'] and submission['version'] == run['version']]
+
+
 def current_decisions(run, amendment_id):
-    for submission in reversed(run['escalations']):
-        if submission['stale'] or submission['version'] != run['version']:
-            continue
+    for submission in reversed(current_escalations(run)):
         clause = next((c for c in submission['clauses'] if c['amendment_id'] == amendment_id), None)
         if clause:
             return clause['decisions']
@@ -91,7 +105,7 @@ def effective_action(run, clause):
         return action
     roles = assessment['approval_roles']
     decisions = current_decisions(run, clause['amendment']['id'])
-    if any(d['decision'] in {'decline', 'return'} for d in decisions.values()):
+    if any(d['decision'] in RETURN_DECISIONS for d in decisions.values()):
         return 'counter'
     if roles and all(decisions.get(r, {}).get('decision') == 'approve' for r in roles):
         return 'accept'
@@ -119,47 +133,99 @@ def next_step_reason(run):
     if not run['clauses'] or run['status'] != 'ready':
         return 'A completed assessment is needed before choosing the matter’s next step.'
     if step == 'escalate':
-        clauses, owners = [], set()
+        by_owner = {}
         for clause in run['clauses']:
             if effective_action(run, clause) != 'escalate':
                 continue
-            clauses.append(clause['amendment']['clause_ref'])
             decisions = current_decisions(run, clause['amendment']['id'])
-            owners.update(role for role in clause['assessment']['approval_roles']
-                          if decisions.get(role, {}).get('decision') != 'approve')
-        names = [identity['name'] for identity in ACTORS if identity['role'] in owners]
-        return f"Clauses {', '.join(dict.fromkeys(clauses))} need sign-off from {', '.join(names) or 'the required decision owner'}."
+            pending = set(clause['assessment']['approval_roles']) - {
+                role for role, decision in decisions.items() if decision.get('decision') == 'approve'
+            }
+            names = tuple(identity['name'] for identity in ACTORS if identity['role'] in pending)
+            by_owner.setdefault(names, []).append(clause['amendment']['clause_ref'])
+        reasons = []
+        for names, refs in by_owner.items():
+            refs = list(dict.fromkeys(refs))
+            label, verb = ('Clause', 'needs') if len(refs) == 1 else ('Clauses', 'need')
+            owners = ' and '.join(names) or 'the required decision owner'
+            reasons.append(f"{label} {', '.join(refs)} {verb} sign-off from {owners}.")
+        return ' '.join(reasons)
     if step == 'negotiate':
-        clauses = [clause['amendment']['clause_ref'] for clause in run['clauses']
-                   if effective_action(run, clause) in {'counter', 'reject'}]
-        return f"Revised terms are needed for clauses {', '.join(dict.fromkeys(clauses))} before the matter can proceed."
+        blockers = [(clause, effective_action(run, clause)) for clause in run['clauses']]
+        blockers = [(clause, action) for clause, action in blockers if action in {'counter', 'reject'}]
+        blockers.sort(key=lambda item: (not item[0]['assessment'].get('hard_line'),
+                                         item[0]['assessment'].get('materiality') != 'high'))
+        reasons = []
+        for clause, action in blockers[:2]:
+            assessment = clause['assessment']
+            ref = clause['amendment']['clause_ref']
+            if assessment['recommendation'] == 'escalate':
+                reasons.append(f'Revised terms are needed for clause {ref} after the escalation decision.')
+                continue
+            qualification = {
+                'non_negotiable': ' (non-negotiable)',
+                'outside_playbook': ' (outside the playbook)',
+            }.get(assessment.get('classification'), '')
+            change = shorten(assessment.get('actual_change', ''), width=130, placeholder='…').rstrip('.')
+            reason = f'{action.capitalize()} clause {ref}{qualification}.'
+            if change:
+                reason += f" {change}{'' if change.endswith(('…', '!', '?')) else '.'}"
+            reasons.append(reason)
+        if remaining := len(blockers) - len(reasons):
+            reasons.append(f'{remaining} more clause{"s need" if remaining > 1 else " needs"} revised terms.')
+        return ' '.join(reasons)
     if step == 'ready_to_sign':
         return 'All proposed changes are acceptable under the current assessments, with no unresolved evidence or sign-offs.'
     return 'Material evidence or policy conditions remain unresolved, so readiness cannot be established.'
 
 
-def gate(run):
+def ai_recommendation(run):
+    if run['status'] != 'ready' or not run['clauses'] or any(
+            not clause.get('original_assessment') for clause in run['clauses']):
+        return None
+    original = {
+        **run,
+        'clauses': [{**clause, 'assessment': clause['original_assessment']} for clause in run['clauses']],
+        'escalations': [],
+    }
+    return {'action': next_step(original), 'reason': next_step_reason(original)}
+
+
+def review_blockers(run):
     blockers = []
     if run['status'] != 'ready' or not run['clauses']:
         blockers.append('A valid assessment must be available before completing review.')
-    if run['summary'].get('stale') or not run['summary'].get('text', '').strip():
-        blockers.append('Reconcile the Sales summary with the current decisions before completing review.')
     covered = set(document_coverage(run, ACTORS)['document_covered_evidence_ids'])
     for clause in run['clauses']:
         if not clause['confirmed']:
             blockers.append(f"Clause {clause['amendment']['clause_ref']} is not confirmed.")
         if set(required_evidence(clause)) - covered:
             blockers.append(f"Clause {clause['amendment']['clause_ref']} has documents to open.")
+    if not run['reviewed'] and cover_note_evidence(run) - covered:
+        blockers.append('Open the documents cited in the cover note.')
     for issue in run['issues']:
         if issue['blocking'] and not (issue.get('disposition') and issue.get('owner')):
             blockers.append('Record a disposition and owner for each unavailable material source.')
-    for submission in run['escalations']:
-        if submission['stale']:
-            continue
+    for submission in current_escalations(run):
         for clause in submission['clauses']:
-            if any(d['decision'] in {'decline', 'return'} for d in clause['decisions'].values()):
-                blockers.append('Returned escalation terms require amendment before completing review.')
+            if any(d['decision'] in RETURN_DECISIONS for d in clause['decisions'].values()):
+                blockers.append('See the reviewer’s comment on the returned terms in Escalations.')
     return list(dict.fromkeys(blockers))
+
+
+def summary_blockers(run):
+    if run['summary'].get('stale') or not run['summary'].get('text', '').strip():
+        return ['Update the deal summary to reflect the current decisions before completing review.']
+    return []
+
+
+def gate(run):
+    return review_blockers(run) + summary_blockers(run)
+
+
+def current_review_decision(run):
+    decision = run.get('review_decision')
+    return decision if decision and decision.get('version') == run['version'] else None
 
 
 def detail(run, store):
@@ -172,7 +238,13 @@ def detail(run, store):
         clause['required_document_keys'] = required_document_keys(run['evidence'], clause['required_evidence_ids'])
         all_required.update(clause['required_evidence_ids'])
         clause['effective_action'] = effective_action(run, clause)
-    blockers = gate(run)
+    cover_evidence = cover_note_evidence(run)
+    if run['reviewed']:
+        # Preserve completion recorded before cover-note sources were checked separately.
+        cover_evidence.intersection_update(coverage['document_covered_evidence_ids'])
+    all_required.update(cover_evidence)
+    outstanding_reviews = review_blockers(run)
+    blockers = outstanding_reviews + summary_blockers(run)
     required_docs = set(required_document_keys(run['evidence'], list(all_required)))
     known_ids = {item['id'] for item in run['evidence']}
     pending = set()
@@ -180,56 +252,43 @@ def detail(run, store):
         if effective_action(run, clause) == 'escalate':
             decisions = current_decisions(run, clause['amendment']['id'])
             pending.update(r for r in clause['assessment']['approval_roles'] if decisions.get(r, {}).get('decision') != 'approve')
-    escalated = any(
-        not submission['stale'] and submission['version'] == run['version']
-        and any(role not in clause['decisions'] for clause in submission['clauses'] for role in clause['roles'])
-        for submission in run['escalations']
-    )
-    returned = run['status'] == 'ready' and any(
-        clause['assessment']['recommendation'] == 'escalate'
-        and any(
-            current_decisions(run, clause['amendment']['id']).get(role, {}).get('decision') == 'return'
-            for role in clause['assessment']['approval_roles']
-        )
-        for clause in clauses
-    )
-    escalation_clauses = [
-        clause for clause in clauses
-        if clause['assessment']['recommendation'] == 'escalate'
-    ]
-    escalation_completed = run['status'] == 'ready' and bool(escalation_clauses) and all(
-        clause['assessment']['approval_roles']
-        and all(
-            current_decisions(run, clause['amendment']['id']).get(role, {}).get('decision') in {'approve', 'decline'}
-            for role in clause['assessment']['approval_roles']
-        )
-        for clause in escalation_clauses
+    submissions = current_escalations(run)
+    escalated = any(role not in clause['decisions'] for submission in submissions
+                   for clause in submission['clauses'] for role in clause['roles'])
+    returned = any(
+        current_decisions(run, clause['amendment']['id']).get(role, {}).get('decision') in RETURN_DECISIONS
+        for clause in clauses if clause['assessment']['recommendation'] == 'escalate'
+        for role in clause['assessment']['approval_roles']
     )
     lifecycle = run.get('lifecycle', 'in_progress')
     signed = lifecycle == 'signed'
+    decision = current_review_decision(run)
     if lifecycle in {'negotiated', 'signed'}:
         matter_status = lifecycle
+    elif run['status'] in PROCESSING_STATUSES:
+        matter_status = 'processing'
     elif run['status'] in {'needs_configuration', 'rate_limited', 'review_required', 'failed'}:
         matter_status = 'failed'
-    elif returned:
+    elif run['status'] == 'ready' and returned:
         matter_status = 'returned'
-    elif escalated:
+    elif run['status'] == 'ready' and submissions:
         matter_status = 'escalated'
-    elif escalation_completed:
-        matter_status = 'escalation_completed'
-    elif run['status'] == 'ready' and clauses and not run['reviewed']:
+    elif (run['status'] == 'ready' and clauses and not run['reviewed']
+          and run.get('review_started_version') != run['version']):
         matter_status = 'ready_for_review'
     else:
         matter_status = 'in_progress'
     result.update(
         merchant_name=run['matter']['merchant'].get('legal_name', 'Unnamed merchant'),
         target_signature=run['matter']['deal'].get('target_signature_date', ''),
-        next_step=next_step(run), next_step_reason=next_step_reason(run),
-        required_roles=sorted(pending), blockers=blockers,
+        next_step=next_step(run), next_step_reason=next_step_reason(run), ai_recommendation=ai_recommendation(run),
+        required_roles=sorted(pending), blockers=blockers, review_blockers=outstanding_reviews,
         escalated=escalated, lifecycle=lifecycle,
+        review_decision=decision,
         matter_status=matter_status,
         can_complete=bool(not signed and not blockers), can_export=bool(run['reviewed'] and not blockers),
-        can_submit=bool(not signed and run['reviewed'] and not blockers and pending),
+        can_submit=bool(not signed and run['reviewed'] and not blockers and pending and not submissions
+                        and (not decision or decision['action'] == 'escalate')),
         progress={'confirmed': sum(c['confirmed'] for c in clauses), 'total': len(clauses),
                   'viewed': len(all_required & set(run['viewed_evidence_ids'])), 'required': len(all_required)},
         document_progress={
@@ -280,6 +339,7 @@ def override_clause(run, amendment_id, update):
         'clauses': [candidate if c is clause else c['assessment'] for c in run['clauses']],
         'facts': run.get('facts', []), 'cover_note_assessment': run.get('cover_note_assessment', ''),
         'cover_note_citations': run.get('cover_note_citations', []),
+        'cover_note_findings': run.get('cover_note_findings', []),
     })
     errors = validate_assessment(output, run)
     relevant = [e for e in errors if e.startswith(amendment_id + ':') or 'Unknown evidence' in e or 'Quote does not match' in e]
@@ -301,7 +361,10 @@ def submit_escalation(run, actor_id):
     from uuid import uuid4
     if not run['reviewed'] or gate(run):
         raise WorkflowError('Complete the evidence and clause review before submitting.')
-    if any(not s['stale'] and s['version'] == run['version'] for s in run['escalations']):
+    decision = current_review_decision(run)
+    if decision and decision['action'] != 'escalate':
+        raise WorkflowError('The recorded counsel decision does not request escalation.')
+    if current_escalations(run):
         raise WorkflowError('This version already has an escalation submission.')
     clauses = []
     for clause in run['clauses']:
@@ -319,6 +382,8 @@ def submit_escalation(run, actor_id):
         raise WorkflowError('No terms currently require escalation.')
     submission = {'id': uuid4().hex, 'version': run['version'], 'submitted_by': actor_id,
                   'at': now(), 'clauses': clauses, 'stale': False}
+    if decision:
+        submission['review_decision'] = deepcopy(decision)
     run['escalations'].append(submission)
     return submission
 
@@ -347,7 +412,7 @@ def decide_escalation(run, submission_id, request):
     clause['decisions'][identity['role']] = {'decision': request.decision, 'reason': request.reason,
                                           'actor_id': request.actor_id, 'at': now()}
     run['summary']['stale'] = True
-    if request.decision in {'decline', 'return'}:
+    if request.decision in RETURN_DECISIONS:
         find_clause(run, request.amendment_id)['confirmed'] = False
         run['reviewed'] = False
     return clause

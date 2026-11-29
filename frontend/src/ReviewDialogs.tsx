@@ -4,11 +4,15 @@ import { Dialog, ErrorBanner, Select, humanize, roleNames } from "./ui";
 
 export function OverrideDialog({
   clause,
+  reviewCompleted,
+  hasCurrentEscalation,
   busy,
   close,
   save,
 }: {
   clause: Clause;
+  reviewCompleted: boolean;
+  hasCurrentEscalation: boolean;
   busy: boolean;
   close: () => void;
   save: (values: Record<string, unknown>) => Promise<void>;
@@ -22,10 +26,16 @@ export function OverrideDialog({
   );
   const [roles, setRoles] = useState(clause.assessment.approval_roles);
   const [error, setError] = useState("");
+  const impact = hasCurrentEscalation
+    ? "Saving resets the current escalation and any sign-offs."
+    : reviewCompleted
+      ? "Saving reopens the review."
+      : clause.confirmed
+        ? "Confirm this clause again after saving."
+        : "";
   return (
     <Dialog
       title={`Override clause ${clause.amendment.clause_ref}`}
-      subtitle="Keep a clear record of your decision and why it differs."
       close={close}
       footer={
         <>
@@ -76,37 +86,40 @@ export function OverrideDialog({
         />
       </div>
       <div className="form-field">
-        <label htmlFor="override-reason">Reason for override</label>
+        <label htmlFor="override-reason">Reason for override (mandatory)</label>
         <textarea
           id="override-reason"
           rows={3}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Explain your position and the evidence relied on…"
+          required
+          disabled={busy}
         />
       </div>
       {(recommendation === "counter" || recommendation === "escalate") && (
         <div className="form-field">
           <label htmlFor="counter-language">
             {recommendation === "escalate"
-              ? "Terms to escalate"
-              : "Proposed counter-language"}
+              ? "Terms to escalate (optional)"
+              : "Counter-language (mandatory)"}
           </label>
           <textarea
             id="counter-language"
             rows={4}
             value={counter}
             onChange={(event) => setCounter(event.target.value)}
+            required={recommendation === "counter"}
+            disabled={busy}
+            placeholder={
+              recommendation === "escalate"
+                ? "Leave blank to use the merchant’s wording."
+                : undefined
+            }
           />
-          <p className="form-hint">
-            {recommendation === "escalate"
-              ? "Leave blank to escalate the merchant proposal."
-              : "Use the sourced fallback or standard position."}
-          </p>
         </div>
       )}
       {recommendation === "escalate" && (
-        <fieldset className="role-options">
+        <fieldset className="role-options" disabled={busy}>
           <legend>Required sign-off roles</legend>
           {Object.entries(roleNames)
             .filter(([role]) => role !== "CC")
@@ -128,10 +141,7 @@ export function OverrideDialog({
             ))}
         </fieldset>
       )}
-      <p className="form-hint">
-        The original AI proposal is preserved. Changes reset affected review
-        confirmations and sign-offs.
-      </p>
+      {impact && <p className="form-hint">{impact}</p>}
     </Dialog>
   );
 }
@@ -216,7 +226,7 @@ export function DecisionDialog({
   return (
     <Dialog
       title={`Decision on clause ${clauseRef}`}
-      subtitle={`Simulated sign-off as ${role}. Applies only to these submitted terms.`}
+      subtitle={`Decision by ${role} on the submitted terms.`}
       close={close}
       footer={
         <>
@@ -254,20 +264,23 @@ export function DecisionDialog({
         />
       </div>
       <div className="form-field">
-        <label htmlFor="decision-reason">Reason</label>
+        <label htmlFor="decision-reason">Comment (mandatory)</label>
         <textarea
           id="decision-reason"
           rows={4}
+          required
+          maxLength={2000}
+          disabled={busy}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
         />
       </div>
       <p className="form-hint">
         {decision === "approve"
-          ? "Approves only the submitted exception and terms."
+          ? "Accepts the exception for these terms."
           : decision === "decline"
-            ? "The exception is not approved. Counsel must choose another position."
-            : "Ask counsel for revised terms or evidence, then review the resubmission."}
+            ? "Declines the exception and returns the matter to counsel."
+            : "Returns the matter to counsel with your comment."}
       </p>
     </Dialog>
   );

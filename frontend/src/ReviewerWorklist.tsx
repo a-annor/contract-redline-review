@@ -228,7 +228,7 @@ export function ReviewerWorklist({
                         className="text-button"
                         aria-label={`Open escalation for ${decision.merchant_name}`}
                       >
-                        <span className="merchant-name">
+                        <span className="row-title">
                           {decision.merchant_name}
                         </span>
                       </button>

@@ -36,6 +36,15 @@ def test_justification_distinguishes_unknown_and_acceptable_positions(tmp_path):
     assert 'completed assessment is needed' in next_step_reason(run)
 
 
+def test_negotiation_justification_names_the_action_and_material_change(tmp_path):
+    run = ready_run(Store(tmp_path/'review.sqlite3'), action='counter', classification='outside_playbook')
+    run['clauses'][0]['assessment']['actual_change'] = 'Raises the liability cap to €2m.'
+    reason = next_step_reason(run)
+    assert 'Counter clause 99.1' in reason
+    assert 'outside the playbook' in reason
+    assert 'Raises the liability cap to €2m.' in reason
+
+
 def test_justification_is_in_detail_and_portable_workbook(tmp_path):
     store = Store(tmp_path/'review.sqlite3')
     run = ready_run(store)

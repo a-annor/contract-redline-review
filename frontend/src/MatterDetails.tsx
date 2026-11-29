@@ -1,13 +1,14 @@
 import {
-  citationLabel,
   citationNumber,
   citationDocumentKey,
   sourceName,
+  sourceUrl,
   fieldLabel,
 } from "./citations";
 import type { RunDetail } from "./types";
 import { Icon, humanize } from "./ui";
 import { dealDetails } from "./dealDetails";
+import { InlineCitations } from "./ClauseEvidence";
 
 /** Supplied matter metadata stays visible; absent optional values take no space. */
 export function MatterDetails({
@@ -19,10 +20,14 @@ export function MatterDetails({
   run: RunDetail;
   showEvidence: (id: string, quote?: string) => void;
   showDocument: (id: string) => void;
-  recordEvidenceView: (id: string) => Promise<void>;
+  recordEvidenceView: (id: string, wholeDocument?: boolean) => Promise<void>;
   viewedEvidenceIds: string[];
 }) {
   const m = run.matter;
+  // These review checks belong with the cover note and clause assessments.
+  const additionalDetails = (run.facts ?? []).filter(
+    ({ name }) => name !== "order_form_exists" && name !== "approval_valid",
+  );
   const registrySource = run.evidence.find(
     (evidence) => evidence.kind === "metadata",
   );
@@ -84,64 +89,29 @@ export function MatterDetails({
           </div>
         ))}
       </div>
-      {m.cover_note && (
+      {additionalDetails.length > 0 && (
         <div className="context-section">
-          <h3>Merchant counsel’s cover note</h3>
-          <p className="cover-note">
-            {m.cover_note}
-            <MetadataCitation
-              run={run}
-              path="cover_note"
-              showEvidence={showEvidence}
-            />
-          </p>
-          {run.cover_note_assessment && (
-            <div className="inline-alert" style={{ marginTop: 14 }}>
-              <strong>Cover note assessment</strong>
-              <p>{run.cover_note_assessment}</p>
-              <div className="citations">
-                {run.cover_note_citations.map((citation, index) => (
-                  <button
-                    className="citation"
-                    key={`${citation.evidence_id}-${index}`}
-                    onClick={() =>
-                      showEvidence(citation.evidence_id, citation.quote)
-                    }
-                  >
-                    <Icon name="file" size={12} />
-                    {citationLabel(run, citation.evidence_id)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      {!!run.facts?.length && (
-        <div className="context-section">
-          <h3>Extracted details</h3>
+          <h3>Additional deal details</h3>
           <div className="detail-grid">
-            {run.facts.map((fact, index) => (
+            {additionalDetails.map((fact, index) => (
               <div className="detail-item" key={`${fact.name}-${index}`}>
                 <small>{fieldLabel(fact.name)}</small>
-                <p>{fact.value}</p>
-                {fact.citations.length ? (
-                  <div className="citations">
-                    {fact.citations.map((citation, citationIndex) => (
-                      <button
-                        className="citation"
-                        key={`${citation.evidence_id}-${citationIndex}`}
-                        onClick={() =>
-                          showEvidence(citation.evidence_id, citation.quote)
-                        }
-                      >
-                        {citationLabel(run, citation.evidence_id)}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="uncited">Uncited</span>
-                )}
+                <p>
+                  {fact.value.toLowerCase() === "true"
+                    ? "Yes"
+                    : fact.value.toLowerCase() === "false"
+                      ? "No"
+                      : fact.value}
+                  {fact.citations.length ? (
+                    <InlineCitations
+                      run={run}
+                      citations={fact.citations}
+                      showEvidence={showEvidence}
+                    />
+                  ) : (
+                    <span className="uncited">Uncited</span>
+                  )}
+                </p>
               </div>
             ))}
           </div>
@@ -166,31 +136,48 @@ export function MatterDetails({
                 (item) => item.source_id === document.id,
               );
               const filename = document.filename.split(/[\\/]/).pop();
+              const url = sourceUrl(run.id, document.id);
+              const recordOpening = () => {
+                if (evidence) void recordEvidenceView(evidence.id, true);
+              };
               return (
                 <div className="doc-line" key={document.id}>
                   <div className="document-description">
                     <div className="document-title">
-                      {evidence ? (
-                        <button
+                      {/\.docx$/i.test(document.filename) ? (
+                        <a
                           className="document-citation"
-                          onClick={() => showEvidence(evidence.id)}
+                          href={url}
+                          download
+                          onClick={recordOpening}
+                          aria-label={`Download ${filename}`}
                         >
-                          [{citationNumber(run, evidence)}] {filename}
-                        </button>
+                          {evidence && `[${citationNumber(run, evidence)}] `}
+                          {filename} <Icon name="download" size={13} />
+                        </a>
                       ) : (
-                        <strong>{filename}</strong>
+                        <>
+                          {evidence ? (
+                            <button
+                              className="document-citation"
+                              onClick={() => showEvidence(evidence.id)}
+                            >
+                              [{citationNumber(run, evidence)}] {filename}
+                            </button>
+                          ) : (
+                            <strong>{filename}</strong>
+                          )}
+                          <a
+                            className="icon-button"
+                            href={url}
+                            target={`verity-source-${encodeURIComponent(run.id)}-${encodeURIComponent(document.id)}`}
+                            onClick={recordOpening}
+                            aria-label={`Open original ${document.filename}`}
+                          >
+                            <Icon name="external" size={13} />
+                          </a>
+                        </>
                       )}
-                      <a
-                        className="icon-button"
-                        href={`/api/runs/${encodeURIComponent(run.id)}/sources/${encodeURIComponent(document.id)}`}
-                        target={`verity-source-${encodeURIComponent(run.id)}-${encodeURIComponent(document.id)}`}
-                        onClick={() => {
-                          if (evidence) void recordEvidenceView(evidence.id);
-                        }}
-                        aria-label={`Open original ${document.filename}`}
-                      >
-                        <Icon name="external" size={13} />
-                      </a>
                     </div>
                     <p className="source-note">
                       {documentStatus[document.status] ??
@@ -227,32 +214,5 @@ export function MatterDetails({
         </div>
       )}
     </section>
-  );
-}
-
-function MetadataCitation({
-  run,
-  path,
-  showEvidence,
-}: {
-  run: RunDetail;
-  path: string;
-  showEvidence: (id: string) => void;
-}) {
-  const evidence = run.evidence.find((item) =>
-    path === "cover_note"
-      ? item.source_id === "cover_note"
-      : item.kind === "metadata" && item.locator === path,
-  );
-  if (!evidence) return <span className="uncited">Uncited</span>;
-  return (
-    <button
-      className="inline-citation"
-      title={citationLabel(run, evidence.id)}
-      aria-label={`View ${citationLabel(run, evidence.id)}`}
-      onClick={() => showEvidence(evidence.id)}
-    >
-      [{citationNumber(run, evidence)}]
-    </button>
   );
 }

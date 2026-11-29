@@ -14,11 +14,11 @@ import {
 } from "./ui";
 
 const matterStatuses = [
+  "processing",
   "ready_for_review",
   "in_progress",
   "escalated",
   "returned",
-  "escalation_completed",
   "negotiated",
   "signed",
   "failed",
@@ -57,6 +57,7 @@ export function RunList({
     [scopedRuns, query, filter],
   );
   const sorted = useSortedRows(visible, {
+    title: (run) => run.title,
     merchant: (run) => run.merchant_name,
     target: (run) =>
       run.target_signature ? Date.parse(run.target_signature) : null,
@@ -96,8 +97,11 @@ export function RunList({
             <div className="stat-label">{stat.label}</div>
             <div className="stat-value">
               {
-                scopedRuns.filter((run) => run.matter_status === stat.status)
-                  .length
+                scopedRuns.filter(
+                  (run) =>
+                    run.matter_status === stat.status &&
+                    (stat.status !== "escalated" || run.escalated),
+                ).length
               }
             </div>
           </div>
@@ -158,6 +162,12 @@ export function RunList({
               <thead>
                 <tr>
                   <SortHeader
+                    label="Run title"
+                    column="title"
+                    sort={sorted.sort}
+                    toggle={sorted.toggle}
+                  />
+                  <SortHeader
                     label="Merchant"
                     column="merchant"
                     sort={sorted.sort}
@@ -192,15 +202,11 @@ export function RunList({
                     onClick={() => open(run.id)}
                   >
                     <td>
-                      <button
-                        className="text-button"
-                        aria-label={`Open ${run.merchant_name}`}
-                      >
-                        <span className="merchant-name">
-                          {field(run.merchant_name)}
-                        </span>
+                      <button className="text-button">
+                        <span className="row-title">{run.title}</span>
                       </button>
                     </td>
+                    <td>{field(run.merchant_name)}</td>
                     <td>{formatDate(run.target_signature)}</td>
                     <td>
                       <Pill value={run.matter_status} />
@@ -215,7 +221,7 @@ export function RunList({
                       <button
                         className="button text"
                         disabled={archivingId === run.id}
-                        aria-label={`${run.archived ? "Restore" : "Archive"} ${run.merchant_name}`}
+                        aria-label={`${run.archived ? "Restore" : "Archive"} ${run.title}`}
                         onClick={(event) => {
                           event.stopPropagation();
                           setArchivingId(run.id);

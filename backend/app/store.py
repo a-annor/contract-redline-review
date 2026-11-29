@@ -38,14 +38,14 @@ class Store:
         db.row_factory = sqlite3.Row
         return db
 
-    def create_run(self, title, matter, actor_id='counsel-demo', current_date='2026-11-04'):
+    def create_run(self, title, matter, actor_id='counsel-demo', current_date='2026-11-04', *, run_id=None):
         record = {
-            'id': uuid4().hex, 'title': title, 'matter': matter,
+            'id': run_id or uuid4().hex, 'title': title, 'matter': matter,
             'actor_id': actor_id, 'current_date': current_date, 'version': 1,
             'created_at': now(), 'updated_at': now(), 'status': 'queued', 'stage': 'Queued',
             'error': None, 'amendments': [], 'evidence': [], 'documents': [], 'issues': [],
             'clauses': [], 'viewed_evidence_ids': [], 'summary': {'text': '', 'evidence_ids': [], 'edited': False, 'stale': False},
-            'cover_note_assessment': '', 'cover_note_citations': [], 'facts': [],
+            'cover_note_assessment': '', 'cover_note_citations': [], 'cover_note_findings': [], 'facts': [],
             'escalations': [], 'reviewed': False, 'model_runs': [],
             'archived': False, 'archived_at': None,
         }
@@ -53,7 +53,7 @@ class Store:
         self.event(record, actor_id, 'run_created', 'Review started')
         return record
 
-    def save(self, record, *, preserve_views=False):
+    def save(self, record, *, preserve_views=False, audit=None):
         # Visibility is separate so an in-flight worker cannot undo an archive
         # by saving the older run snapshot it began processing.
         with self.lock, self.connect() as db:
@@ -69,6 +69,8 @@ class Store:
             record['updated_at'] = now()
             state = {k: v for k, v in record.items() if k not in {'events', 'archived', 'archived_at'}}
             db.execute('INSERT INTO runs(id,state) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state', (record['id'], json.dumps(state)))
+            if audit:
+                self._insert_event(db, record, *audit)
 
     def get(self, run_id):
         with self.connect() as db:
@@ -91,7 +93,11 @@ class Store:
 
     def event(self, run, actor_id, action, detail):
         with self.lock, self.connect() as db:
-            db.execute('INSERT INTO events VALUES(?,?,?,?,?,?,?)', (uuid4().hex, run['id'], now(), actor_id, action, detail, run['version']))
+            self._insert_event(db, run, actor_id, action, detail)
+
+    @staticmethod
+    def _insert_event(db, run, actor_id, action, detail):
+        db.execute('INSERT INTO events VALUES(?,?,?,?,?,?,?)', (uuid4().hex, run['id'], now(), actor_id, action, detail, run['version']))
 
     def events(self, run_id):
         with self.connect() as db:
