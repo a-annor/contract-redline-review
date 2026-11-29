@@ -1,0 +1,189 @@
+.gc-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 34px;
+}
+.gc-total {
+  padding: 18px 22px;
+  background: var(--color-surface);
+  border-radius: 6px;
+}
+.gc-total span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+}
+.gc-total strong {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--text-3xl);
+  line-height: var(--leading-heading);
+}
+.gc-section {
+  margin: 30px 0;
+}
+.gc-section h2 {
+  margin-bottom: 16px;
+}
+.gc-empty {
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+}
+.gc-overview .page-heading {
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.gc-overview-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+  max-width: 100%;
+  min-width: 0;
+}
+.gc-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--text-body);
+  flex: 1 1 260px;
+  max-width: 100%;
+  min-width: 0;
+}
+.gc-filter label {
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+.gc-filter .app-select {
+  min-width: 0;
+  width: 280px;
+  max-width: 100%;
+  flex: 1;
+}
+.gc-filter .select-trigger span,
+#overview-area-options .select-option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.gc-trend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px;
+  margin-top: 24px;
+}
+.gc-trend-grid > div {
+  min-width: 0;
+}
+.gc-trend-grid h3 {
+  margin-bottom: 16px;
+  font-size: var(--text-md);
+}
+.gc-trend {
+  overflow-x: auto;
+}
+.gc-trend svg {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+.gc-trend svg text {
+  font-size: var(--text-xs);
+  fill: var(--color-text-secondary);
+}
+.gc-trend svg:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+.gc-week-readout {
+  padding: 14px 16px;
+  background: var(--color-surface-soft);
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-paragraph);
+}
+.gc-week-readout ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.gc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 0;
+  margin: 12px 0 18px;
+  list-style: none;
+}
+.gc-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-body);
+}
+.gc-legend span {
+  width: 24px;
+  height: 0;
+  border-top: 2px solid currentColor;
+}
+.gc-refresh-error {
+  margin-bottom: 20px;
+}
+.gc-count-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 16px;
+}
+.gc-count-chart text {
+  fill: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.gc-count-chart .gc-status-value {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  fill: var(--color-text);
+}
+.gc-count-chart .gc-status-label {
+  font-size: var(--text-xs);
+}
+@media (max-width: 1100px) {
+  .gc-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .gc-trend-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .gc-totals {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .gc-filter {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.gc-chart-frame {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+/* Reserve the same title/message space so paired chart plots start together. */
+.gc-paired-plot-header {
+  min-height: 80px;
+}
+@media (max-width: 900px) {
+  .gc-paired-plot-header {
+    min-height: 0;
+    margin-bottom: 16px;
+  }
+}
