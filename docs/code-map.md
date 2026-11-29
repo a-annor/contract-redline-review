@@ -8,12 +8,13 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 
 | Step | Backend | Frontend |
 |---|---|---|
-| Select a deal and start a run | `demo_inputs.py`, `main.py` | `NewRun.tsx`, `MerchantSearch.tsx` |
+| Select a deal, attach evidence and start a run | `demo_inputs.py`, `main.py`, `uploads.py` | `NewRun.tsx`, `MerchantSearch.tsx` |
 | Read revisions, text and scans | `skills/document_intelligence.py`, `extractors/word.py`, `extractors/docling_reader.py` | `MatterDetails.tsx`, `EvidenceViewer.tsx` |
-| Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseDetail.tsx` |
+| Retrieve related clauses and evidence | `skills/retrieve_evidence.py`, `embeddings.py` | |
+| Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx`, `CoverNoteReview.tsx` |
 | Confirm findings or record overrides | `workflow.py`, `document_review.py` | `MatterReview.tsx`, `ReviewDialogs.tsx` |
 | Submit exceptions and record decisions | `workflow.py`, `decisions.py` | `Escalations.tsx`, `ReviewerWorklist.tsx`, `groupEscalations.ts` |
-| Draft or edit the Sales update | `skills/sales_summary.py`, `pipeline.py` | `SalesSummary.tsx` |
+| Draft, edit or accept the deal summary | `skills/sales_summary.py`, `pipeline.py`, `main.py` | `DealSummary.tsx`, `OverallAssessment.tsx` |
 | Export the reviewed workbook | `export.py`, `main.py` | `MatterReview.tsx` |
 | Show queues and portfolio metrics | `main.py`, `overview.py` | `RunList.tsx`, `Overview.tsx` |
 

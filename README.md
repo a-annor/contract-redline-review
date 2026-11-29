@@ -14,7 +14,7 @@ The application uses one controlled workflow with three skills: **[document inte
 
 Each skill is callable without a run database or UI. The two model-backed skills load their instructions from their own `SKILL.md`. The workflow permits one assessment correction and owns saved state, user edits and approvals. Parsers, policy checks and the inventory script are supporting components.
 
-**Validation status:** extraction and workflow checks pass. Live assessment accuracy has not yet been evaluated; the selected endpoint was unavailable.
+**Validation status:** extraction, retrieval and workflow checks pass. A live Gemma draft returned through Google AI Studio and failed citation and role validation. Later attempts were blocked by provider errors or quota.
 
 ## Run locally
 
@@ -34,38 +34,43 @@ Setup creates a project-local `.venv`, installs pinned direct Python dependencie
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-`--warm-models` prepares the Docling PDF/image pipelines and verifies sample extraction. It downloads public layout/OCR models and reports the warm-up time separately from dependency setup. Without the flag, models download during the first extraction. Models, evidence caches and SQLite state live under ignored `var/`; initial setup depends on network and machine speed. A credential-free fresh source snapshot completed setup in **191.96 seconds (3 minutes 12 seconds)** on Python 3.11.11 / Node 24.22.3, including fresh dependency and extraction-model downloads. Timing varies by machine and network.
+`--warm-models` prepares Docling and downloads the local BGE Small English embeddings and Gemma tokenizer. Without those downloads, retrieval uses clause references and keywords and preflight token counts use an estimate. Models, evidence caches and SQLite state live under ignored `var/`.
 
 ### Model configuration
 
-The configured starting endpoint is OpenRouter's `openai/gpt-oss-120b:free`. It returned HTTP 404 during a synthetic-data availability check. Live evaluation is paused. An available endpoint must be explicitly selected before live review resumes; no replacement has been chosen. The configuration shape is:
-
-```dotenv
-MODEL_PROVIDER=openrouter
-OPENROUTER_API_KEY=your_key_here
-LLM_MODEL=openai/gpt-oss-120b:free
-```
-
-The backend requires an explicitly `:free` OpenRouter model and requests zero-priced providers with automatic fallback disabled. Availability and quota are provider-dependent. The run status shows missing keys, exhausted quotas and failed model calls. Credentials stay in `.env` or the backend environment, never a `VITE_` variable.
-
-To configure Google as the provider, set these values in `.env`.
+Google AI Studio uses Gemma 4 31B for clause assessment and Gemma 4 26B A4B for the deal summary. Add the key to your local `.env`.
 
 ```dotenv
 MODEL_PROVIDER=google
+LLM_MODEL=gemma-4-31b-it
 GEMINI_API_KEY=your_key_here
-LLM_MODEL=gemini-4-hydrogen
 ```
 
-Verify model access, current pricing/data terms and quotas before using that alternative. Assessment and summary use separate supported reasoning settings (`ASSESSMENT_REASONING=high`, `SUMMARY_REASONING=low` by default). Model calls and provider-specific request details are kept in one module so models can be evaluated without rewriting the workflow. See [.env.example](.env.example).
+Use a [Google AI Studio API key](https://aistudio.google.com/api-keys) from a free-tier project and check its [active rate limits](https://aistudio.google.com/rate-limit). Google lists [Gemma 4 input and output as free](https://aistudio.google.com/docs/pricing#gemma-4). Verity validates the reply locally and uses thinking for assessments by default. Keep credentials in `.env` or the backend environment.
+
+To use the same Gemma 4 31B model through OpenRouter, change these values in `.env` and use **Retry review**.
+
+```dotenv
+MODEL_PROVIDER=openrouter
+LLM_MODEL=google/gemma-4-31b-it:free
+OPENROUTER_API_KEY=your_key_here
+```
+
+Verity requires an explicitly `:free` OpenRouter model and requests zero-priced providers. Each model task allows up to three calls for temporary failures, with one correction for an invalid response. Verity respects provider retry times. See [.env.example](.env.example).
+
+Set `SUMMARY_MODEL` to override the deal summary model for the selected provider. The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
+
+Verity counts the instructions, evidence and response schema locally before generation. Set `ASSESSMENT_INPUT_TOKEN_BUDGET` to split oversized reviews into groups of related clauses. Set `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` to pace requests and retries for the assessment model in this process. Use the allowance shown for your project in AI Studio. The provider can also count requests from other apps or processes. Verity logs reported quota categories and validates the complete review before making it available.
 
 `CURRENT_DATE` defaults to **4 November 2026**, the exercise’s assessment date.
 
 ## Review a matter
 
-1. Select **New run**, search the supplied deal registry, choose a deal and enter a run title. Inspect the populated deal details, redlines, cover note and documents.
-2. Start the run and follow its progress on Home. When processing finishes, the matter is ready for counsel review.
+1. Select **New run**, choose a deal and enter a run title in the popup. Select **Continue**.
+2. Check the linked supporting documents. Drag in files or select **Add files** to attach PDFs, DOCX files, PNGs or JPEGs. Start the review and follow its progress on Home. The app loads deal details, redlines and the cover note from the registry.
+   The queue shows **Processing** while Verity works, **Ready for review** when the assessment is available, and **In progress** once Commercial Counsel opens it for review.
 3. Open the review. Start with material findings and the recommended next step. Inspect each clause's original/proposed text, assessment, conditions and citations.
-4. Open required sources and explicitly confirm clause assessments. Overrides require a reason and preserve the AI proposal. Each unchanged source document counts once per person across sections; citations still open at the relevant passage.
+4. Open required sources and confirm clause assessments. Overrides require a reason. Each unchanged source document counts once per person. On completion, record the next action and one reason for the matter.
 5. Complete user review to download Excel or submit exceptions to the named roles. The workbook lists outstanding sign-offs.
 6. Use the simulated General Counsel identity to accept, decline or return its assigned terms. Other playbook roles are simulated through the API; the login screen offers Commercial Counsel and General Counsel. Decisions apply to that version; relevant changes invalidate review/sign-off state. The timeline records user and automated actions.
 
@@ -103,10 +108,17 @@ The supported scope is new similarly structured matters under this contract poli
 npm --prefix frontend run build
 ```
 
-The default test suite checks software behaviour using synthetic fixtures and mocked model responses. Live assessment quality is still unverified.
+The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. The retrieval test preserved all amendments and 31 checked source locations, reducing serialized assessment inputs by 59% across the pack compared with sending the full extracted evidence.
+
+Gemma 4 31B through OpenRouter hit the shared provider limit on the synthetic Velora matter, including with the smaller retrieved context.
+
+Direct Google AI Studio returned a draft assessment for Velora using 15,017 input tokens. Validation flagged policy citations and role codes. The correction and later attempts were limited by Google’s input-token quota and service availability. The extracted amendments and evidence remain available for retry.
+
+After switching to passage IDs, Velora’s direct Google attempt stopped on 503 and 429 responses, and OpenRouter rate-limited the fallback. Neither returned a new assessment. The separate lighter-model check was also blocked by the providers. Local tests verify that selected passages are copied exactly and unknown IDs are rejected.
 
 - [Code map](docs/code-map.md): follow one run from input to export.
 - [Future state](docs/discovery/future-state.md) and [design decisions](docs/decisions.md): intended workflow and rationale.
+- [Developer design preferences](DESIGN.md): interface styling, copy and interaction preferences.
 - [Dataset conventions](docs/dataset.md): supplied source conventions and schema.
 - [Discovery inventory](docs/discovery/data-inventory.md): measured file sizes, page counts and matter coverage.
 
@@ -116,6 +128,8 @@ Generated state and models are under `var/`. Preserve that directory to retain r
 
 Counsel checks each proposal against the cited source and verifies OCR wording and numbers against the original. The app flags unsupported revisions, unreadable evidence and provider failures. Broader legal accuracy and time savings require further evaluation.
 
-Production authentication, external integrations, general upload UI, deployment, revised agreement generation and an additional local decision model are outside v1.
+Production authentication, external integrations, deployment, revised agreement generation and an additional local decision model are outside v1.
+
+Supporting uploads allow five files of up to 10 MB each and 30 MB total. Saved originals live under `var/uploads/` with their review. Starting a review can send extracted source text to the configured model provider.
 
 The merchant search selects a deal from the eight supplied matter records, used as a mock deal registry. `data/input-buckets.json` groups supplied files by purpose. The manifest records their file formats.
