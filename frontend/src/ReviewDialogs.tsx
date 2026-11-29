@@ -2,6 +2,109 @@ import { useState } from "react";
 import type { Clause, ProcessingIssue, Recommendation } from "./types";
 import { Dialog, ErrorBanner, Select, humanize, roleNames } from "./ui";
 
+export function ReviewConfirmationDialog({
+  clauses = [],
+  submitOnly = false,
+  busy,
+  canConfirm,
+  close,
+  confirm,
+}: {
+  clauses?: Clause[];
+  submitOnly?: boolean;
+  busy: boolean;
+  canConfirm: boolean;
+  close: () => void;
+  confirm: (comments: Record<string, string>) => Promise<void>;
+}) {
+  const [comments, setComments] = useState(() =>
+    Object.fromEntries(
+      clauses.map(({ amendment, assessment }) => [
+        amendment.id,
+        assessment.rationale.trim(),
+      ]),
+    ),
+  );
+  const [error, setError] = useState("");
+  const commentsReady = clauses.every(({ amendment }) => {
+    const comment = comments[amendment.id]?.trim();
+    return comment && comment.length <= 2000;
+  });
+  return (
+    <Dialog
+      title={submitOnly ? "Submit escalation?" : "Save review?"}
+      close={close}
+      footer={
+        <>
+          <button
+            className="button secondary"
+            type="button"
+            onClick={close}
+            disabled={busy}
+          >
+            Cancel
+          </button>
+          <button
+            className="button primary"
+            type="button"
+            disabled={busy || !canConfirm || !commentsReady}
+            onClick={() => {
+              setError("");
+              void confirm(comments).catch((failure: Error) =>
+                setError(failure.message),
+              );
+            }}
+          >
+            {submitOnly ? "Confirm submit" : "Confirm save"}
+          </button>
+        </>
+      }
+    >
+      {error && <ErrorBanner message={error} />}
+      {clauses.length > 0 ? (
+        <>
+          <p className="clause-text">
+            Review or edit the clause comments before sending them to the
+            decision owners in Verity.
+          </p>
+          {clauses.map(({ amendment, assessment }) => {
+            const id = `escalation-comment-${amendment.id}`;
+            return (
+              <div className="form-field" key={amendment.id}>
+                <label htmlFor={id}>
+                  Clause {amendment.clause_ref} · Commercial Counsel comment
+                </label>
+                <p className="form-hint">
+                  {assessment.approval_roles
+                    .map((role) => roleNames[role] ?? role)
+                    .join(" and ")}
+                </p>
+                <textarea
+                  id={id}
+                  rows={3}
+                  maxLength={2000}
+                  required
+                  disabled={busy}
+                  value={comments[amendment.id] ?? ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setComments((current) => ({
+                      ...current,
+                      [amendment.id]: value,
+                    }));
+                  }}
+                />
+              </div>
+            );
+          })}
+        </>
+      ) : (
+        <p className="clause-text">Save this review and its deal summary.</p>
+      )}
+    </Dialog>
+  );
+}
+
 export function OverrideDialog({
   clause,
   reviewCompleted,
@@ -208,13 +311,11 @@ export function DispositionDialog({
   );
 }
 export function DecisionDialog({
-  role,
   clauseRef,
   busy,
   close,
   save,
 }: {
-  role: string;
   clauseRef: string;
   busy: boolean;
   close: () => void;
@@ -226,7 +327,6 @@ export function DecisionDialog({
   return (
     <Dialog
       title={`Decision on clause ${clauseRef}`}
-      subtitle={`Decision by ${role} on the submitted terms.`}
       close={close}
       footer={
         <>

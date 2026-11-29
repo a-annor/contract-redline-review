@@ -1,0 +1,49 @@
+.clause-decision-table th,
+.clause-decision-table td {
+  padding: 10px 12px;
+  vertical-align: top;
+}
+
+.clause-decision-table th {
+  white-space: normal;
+}
+
+.clause-decision-link {
+  color: var(--color-link);
+  font-weight: 650;
+}
+
+.clause-decision-table button:hover .clause-decision-link {
+  text-decoration: underline;
+}
+
+.clause-decision-note {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.clause-sign-offs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clause-sign-offs li + li {
+  margin-top: 6px;
+}
+
+@media (max-width: 600px) {
+  .clause-decision-table th,
+  .clause-decision-table td {
+    padding-inline: 6px;
+  }
+
+  .clause-decision-table td {
+    overflow-wrap: anywhere;
+  }
+
+  .clause-decision-table .pill {
+    white-space: normal;
+  }
+}

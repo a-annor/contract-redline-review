@@ -195,7 +195,13 @@ def test_api_document_reuse_preserves_actual_view_audits_and_independent_confirm
     completed = client.post(completion_url,json=request_body(run,action='escalate',
         reason='The submitted exception requires General Counsel sign-off.'))
     assert completed.status_code == 200
-    submitted = client.post(f'/api/runs/{run["id"]}/escalations',json=request_body(run)).json()['escalations'][-1]
+    comments = {c['amendment']['id']: f"Review clause {c['amendment']['clause_ref']}."
+                for c in run['clauses']}
+    response = client.post(f'/api/runs/{run["id"]}/escalations',
+                           json=request_body(run, escalation_comments=comments))
+    assert response.status_code == 200
+    submitted = response.json()['escalations'][-1]
+    assert {c['amendment_id']: c['counsel_comment'] for c in submitted['clauses']} == comments
     assert submitted['review_decision'] == completed.json()['review_decision']
     # A different passage from the same Word source covers the submitted passage;
     # GC still has to open both required documents under their own identity.

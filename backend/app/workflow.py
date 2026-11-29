@@ -228,16 +228,28 @@ def current_review_decision(run):
     return decision if decision and decision.get('version') == run['version'] else None
 
 
+def _conditional_approval_roles(assessment, escalation_routes):
+    if (assessment['recommendation'] != 'counter' or assessment['classification'] != 'outside_playbook'
+            or assessment['hard_line']):
+        return []
+    routes = {tuple(escalation_routes[ref]) for ref in assessment['policy_refs']
+              if (ref.startswith('PB-') or ref == 'G9') and escalation_routes.get(ref)}
+    return list(next(iter(routes))) if len(routes) == 1 else []
+
+
 def detail(run, store):
     result = deepcopy(run)
     clauses = result['clauses']
     coverage = document_coverage(run, ACTORS)
+    policy = policy_catalog(run['evidence'])
     all_required = set()
     for clause in clauses:
         clause['required_evidence_ids'] = required_evidence(clause)
         clause['required_document_keys'] = required_document_keys(run['evidence'], clause['required_evidence_ids'])
         all_required.update(clause['required_evidence_ids'])
         clause['effective_action'] = effective_action(run, clause)
+        clause['conditional_approval_roles'] = _conditional_approval_roles(
+            clause['assessment'], policy['escalation_routes'])
     cover_evidence = cover_note_evidence(run)
     if run['reviewed']:
         # Preserve completion recorded before cover-note sources were checked separately.
@@ -287,8 +299,8 @@ def detail(run, store):
         review_decision=decision,
         matter_status=matter_status,
         can_complete=bool(not signed and not blockers), can_export=bool(run['reviewed'] and not blockers),
-        can_submit=bool(not signed and run['reviewed'] and not blockers and pending and not submissions
-                        and (not decision or decision['action'] == 'escalate')),
+        can_submit=bool(not signed and not run.get('archived') and run['reviewed'] and not blockers
+                        and pending and not submissions and (not decision or decision['action'] == 'escalate')),
         progress={'confirmed': sum(c['confirmed'] for c in clauses), 'total': len(clauses),
                   'viewed': len(all_required & set(run['viewed_evidence_ids'])), 'required': len(all_required)},
         document_progress={
@@ -346,6 +358,7 @@ def override_clause(run, amendment_id, update):
     if relevant:
         raise WorkflowError(' '.join(relevant))
     new.update(candidate)
+    clause['counsel_comment'] = update.rationale.strip()
     run['lifecycle'] = 'in_progress'
     run['version'] += 1
     clause['version'] += 1
@@ -357,8 +370,10 @@ def override_clause(run, amendment_id, update):
     return old, deepcopy(new)
 
 
-def submit_escalation(run, actor_id):
+def submit_escalation(run, actor_id, comments=None):
     from uuid import uuid4
+    if run.get('archived'):
+        raise WorkflowError('Restore this matter before submitting an escalation.')
     if not run['reviewed'] or gate(run):
         raise WorkflowError('Complete the evidence and clause review before submitting.')
     decision = current_review_decision(run)
@@ -380,6 +395,12 @@ def submit_escalation(run, actor_id):
             'source_versions': {e['source_id']: e['source_hash'] for e in run['evidence']}, 'decisions': {}})
     if not clauses:
         raise WorkflowError('No terms currently require escalation.')
+    if comments is not None:
+        amendment_ids = {clause['amendment_id'] for clause in clauses}
+        if comments.keys() != amendment_ids:
+            raise WorkflowError('Add a comment for each clause you are escalating.')
+        for clause in clauses:
+            clause['counsel_comment'] = comments[clause['amendment_id']]
     submission = {'id': uuid4().hex, 'version': run['version'], 'submitted_by': actor_id,
                   'at': now(), 'clauses': clauses, 'stale': False}
     if decision:

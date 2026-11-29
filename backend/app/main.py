@@ -18,7 +18,7 @@ from starlette.datastructures import UploadFile
 from .config import Settings
 from .demo_inputs import load_demo_matters
 from .models import (CreateRun, MatterInput, ReviewAction, EvidenceView, ReviewCompletion, ClauseUpdate, SummaryUpdate,
-                     IssueDisposition, EscalationDecision, AssessmentOutput, ClauseAssessment, LifecycleUpdate)
+                     IssueDisposition, EscalationDecision, EscalationSubmission, AssessmentOutput, ClauseAssessment, LifecycleUpdate)
 from .store import Store
 from . import workflow
 from .pipeline import process_run, refresh_summary, summary_context
@@ -93,11 +93,11 @@ def create_app(settings: Settings | None = None):
                     workflow.require_editable(run)
                 if not allow_processing and run['status'] in workflow.PROCESSING_STATUSES:
                     raise workflow.WorkflowError('Wait for processing to finish before changing this review.')
-                audit = fn(run)
+                audit_events = fn(run) or ()
             except workflow.WorkflowError as exc:
                 store.event(run, action.actor_id, 'action_blocked', str(exc))
                 raise
-            store.save(run, audit=(action.actor_id, *audit) if audit else None)
+            store.save(run, audit_events=[(action.actor_id, *event) for event in audit_events])
             return workflow.detail(run, store)
 
     @app.get('/api/config')
@@ -297,9 +297,11 @@ def create_app(settings: Settings | None = None):
         def change(run):
             changed = run['summary']['text'] != request.text
             update_summary(run, request.text)
+            if request.next_step is not None:
+                run['summary']['accepted_next_step'] = request.next_step
             if changed:
-                return 'summary_edited', 'Counsel accepted the edited deal summary.'
-            return 'summary_accepted', 'Counsel accepted the deal summary.'
+                return [('summary_edited', 'Counsel accepted the edited deal summary.')]
+            return [('summary_accepted', 'Counsel accepted the deal summary.')]
         return mutation(run_id,request,change)
 
     @app.post('/api/runs/{run_id}/summary/refresh')
@@ -351,30 +353,64 @@ def create_app(settings: Settings | None = None):
     def complete(run_id: str, request: ReviewCompletion):
         def change(run):
             source_integrity(run)
+            if request.submit_escalation and request.action != 'escalate':
+                raise workflow.WorkflowError('Choose Escalate to submit an escalation.')
+            if request.escalation_comments and not request.submit_escalation:
+                raise workflow.WorkflowError('Submit the escalation to send its comments.')
+            if request.submit_escalation and request.expected_summary_text is None:
+                raise workflow.WorkflowError('Accept the deal summary before submitting an escalation.')
+            if request.expected_summary_text is not None and request.summary_text is not None:
+                raise workflow.WorkflowError('Accept the deal summary before saving this review.')
+
             decision = {'action': request.action, 'reason': request.reason,
                         'actor_id': request.actor_id, 'version': run['version']}
-            if request.summary_text is not None:
-                if run['reviewed']:
-                    if workflow.current_review_decision(run) == decision and run['summary']['text'] == request.summary_text:
-                        return  # The same save was already recorded.
+
+            summary = run['summary']
+            requested_summary = request.expected_summary_text or request.summary_text
+            if run['reviewed'] and requested_summary is not None:
+                if workflow.current_review_decision(run) != decision or summary['text'].strip() != requested_summary:
                     raise workflow.WorkflowError('This review was already saved. Refresh to see the recorded decision.')
-                blockers = workflow.review_blockers(run)
-            else:
-                blockers = workflow.gate(run)
+                if request.submit_escalation:
+                    submissions = workflow.current_escalations(run)
+                    if not submissions:
+                        raise workflow.WorkflowError('This review was already saved. Submit the escalation from the saved review.')
+                    submitted_comments = {
+                        clause['amendment_id']: clause['counsel_comment']
+                        for clause in submissions[-1]['clauses'] if 'counsel_comment' in clause
+                    }
+                    if submitted_comments != request.escalation_comments:
+                        raise workflow.WorkflowError('This escalation was already submitted. Open it to see the recorded comments.')
+                return  # The same save was already recorded.
+
+            if request.expected_summary_text is not None:
+                if (not summary.get('accepted', summary.get('edited', False)) or summary.get('stale')
+                        or summary['text'].strip() != request.expected_summary_text):
+                    raise workflow.WorkflowError('Recheck and accept the current deal summary before saving this review.')
+                if summary.get('accepted_next_step') not in (None, request.action):
+                    raise workflow.WorkflowError('Recheck and accept the deal summary for the selected next step before saving.')
+
+            blockers = workflow.review_blockers(run) if request.summary_text is not None else workflow.gate(run)
             if blockers:
                 raise workflow.WorkflowError(' '.join(blockers))
-            if request.action != 'negotiate' and request.action != workflow.next_step(run):
+            suggested_step = workflow.next_step(run)
+            if request.action != 'negotiate' and request.action != suggested_step:
                 raise workflow.WorkflowError('Choose a next step available for the current review.')
+            if request.action != suggested_step and request.reason is None:
+                raise workflow.WorkflowError('Add a comment explaining your change to the next step.')
             if request.summary_text is not None and (
                     run['summary']['stale'] or run['summary']['text'] != request.summary_text):
                 update_summary(run, request.summary_text)
             run['summary']['accepted'] = True
             run['review_decision'] = decision
             run['reviewed']=True
-            details = decision.copy()
-            if request.summary_text is not None:
+            details = {key: value for key, value in decision.items() if value is not None}
+            if requested_summary is not None:
                 details['message'] = 'Deal summary saved with the review.'
-            return 'review_completed', json.dumps(details)
+            audit_events = [('review_completed', json.dumps(details))]
+            if request.submit_escalation:
+                submission = workflow.submit_escalation(run, request.actor_id, request.escalation_comments)
+                audit_events.append(('escalation_submitted', submission['id']))
+            return audit_events
         return mutation(run_id,request,change)
 
     @app.post('/api/runs/{run_id}/lifecycle')
@@ -387,11 +423,11 @@ def create_app(settings: Settings | None = None):
         return mutation(run_id, request, change)
 
     @app.post('/api/runs/{run_id}/escalations')
-    def submit(run_id: str, request: ReviewAction):
+    def submit(run_id: str, request: EscalationSubmission):
         def change(run):
             source_integrity(run)
-            submission=workflow.submit_escalation(run,request.actor_id)
-            store.event(run,request.actor_id,'escalation_submitted',submission['id'])
+            submission=workflow.submit_escalation(run,request.actor_id,request.escalation_comments)
+            return [('escalation_submitted', submission['id'])]
         return mutation(run_id,request,change)
 
     @app.post('/api/runs/{run_id}/escalations/{submission_id}/decisions')

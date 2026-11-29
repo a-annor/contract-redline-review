@@ -125,10 +125,22 @@ export function citationLabel(run: RunDetail, evidenceId: string): string {
   return `[${citationNumber(run, evidence)}] ${sourceName(evidence, run)} · ${evidenceLocation(evidence, run)}`;
 }
 
-export function inlineCitationLabel(run: RunDetail, evidence: Evidence): string {
+export function inlineCitationLabel(
+  run: RunDetail,
+  evidence: Evidence,
+): string {
   const number = `[${citationNumber(run, evidence)}]`;
   const location = evidenceLocation(evidence, run);
   return location ? `${number}, ${location}` : number;
+}
+
+export function policyPassage(sources: Evidence[], rule: string) {
+  return sources.find(
+    (source) =>
+      source.kind === "policy" &&
+      (source.locator.startsWith(`${rule} `) ||
+        source.text.split("\n").some((line) => line.startsWith(`**${rule} `))),
+  );
 }
 
 export function sourceUrl(runId: string, sourceId: string) {

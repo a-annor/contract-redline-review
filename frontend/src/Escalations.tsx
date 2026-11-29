@@ -1,9 +1,10 @@
-import { citationLabel } from "./citations";
 import { useState, useCallback, useEffect } from "react";
 import type { Actor, EscalationClause, RunDetail } from "./types";
 import type { Mutate } from "./api";
-import { DecisionDialog } from "./ReviewDialogs";
-import { Empty, Icon, Pill, humanize, roleNames } from "./ui";
+import { EvidenceDocuments, InlineCitations } from "./ClauseEvidence";
+import { policyPassage } from "./citations";
+import { DecisionDialog, ReviewConfirmationDialog } from "./ReviewDialogs";
+import { Icon, Pill, humanize, roleNames } from "./ui";
 
 export function Escalations({
   run,
@@ -12,7 +13,6 @@ export function Escalations({
   mutate,
   submit,
   showEvidence,
-  viewedEvidenceIds,
   documentCoveredEvidenceIds,
   focusedEscalationId,
 }: {
@@ -20,9 +20,8 @@ export function Escalations({
   actor: Actor;
   busy: boolean;
   mutate: Mutate;
-  submit: () => void;
-  showEvidence: (id: string, quote?: string) => void;
-  viewedEvidenceIds: string[];
+  submit: (comments: Record<string, string>) => Promise<void>;
+  showEvidence: (id: string, quote?: string, wholeDocument?: boolean) => void;
   documentCoveredEvidenceIds: string[];
   focusedEscalationId?: string | null;
 }) {
@@ -37,54 +36,42 @@ export function Escalations({
     clause: EscalationClause;
   } | null>(null);
   const closeDecision = useCallback(() => setDecision(null), []);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const closeSubmit = useCallback(() => {
+    if (!busy) setConfirmSubmit(false);
+  }, [busy]);
+  const canSubmit = actor.role === "CC" && run.can_submit;
   return (
     <>
-      <div className="review-banner">
-        <div>
-          <h3>Escalation</h3>
-          <p>
-            Complete the user review before submitting. Decisions apply only to
-            the submitted terms.
-          </p>
-        </div>
-        <button
-          className="button primary"
-          disabled={busy || actor.role !== "CC" || !run.can_submit}
-          onClick={submit}
-        >
-          <Icon name="flag" size={13} />
-          Submit escalation
-        </button>
-      </div>
-      {!run.escalations.length ? (
-        <div className="panel">
-          <Empty title="No escalation submitted">
-            {run.required_roles.length
-              ? `Current review identifies ${run.required_roles.map((r) => roleNames[r] ?? r).join(" and ")}. Complete the review to submit the proposed terms.`
-              : "Any exception requiring sign-off will identify the relevant role and cited policy."}
-          </Empty>
-        </div>
-      ) : (
-        [...run.escalations].reverse().map((submission) => (
-          <div
-            className="panel escalation-card"
-            key={submission.id}
-            id={`escalation-${submission.id}`}
+      {canSubmit && (
+        <div className="review-banner">
+          <h3>Escalation ready to submit</h3>
+          <button
+            className="button primary"
+            disabled={busy}
+            onClick={() => setConfirmSubmit(true)}
           >
-            <div className="escalation-head">
-              <div>
-                <p className="source-note">Submitted terms</p>
-                <h3>
-                  {submission.stale
-                    ? "Superseded terms"
-                    : "Escalation decision packet"}
-                </h3>
-              </div>
-              <Pill value={submission.stale ? "review_required" : "escalate"}>
-                {submission.stale ? "Superseded" : "Submitted"}
-              </Pill>
-            </div>
-            {submission.review_decision && (
+            <Icon name="flag" size={13} />
+            Submit escalation
+          </button>
+        </div>
+      )}
+      {[...run.escalations].reverse().map((submission) => (
+        <div
+          className="panel escalation-card"
+          key={submission.id}
+          id={`escalation-${submission.id}`}
+        >
+          <div className="escalation-head">
+            <h2>
+              {submission.stale ? "Superseded terms" : "Escalation request"}
+            </h2>
+            <Pill value={submission.stale ? "review_required" : "escalate"}>
+              {submission.stale ? "Superseded" : "Submitted"}
+            </Pill>
+          </div>
+          {submission.review_decision?.reason &&
+            !submission.clauses.some((clause) => clause.counsel_comment) && (
               <div className="context-section">
                 <h3>Counsel’s reason for escalation</h3>
                 <p className="assessment-copy">
@@ -92,98 +79,153 @@ export function Escalations({
                 </p>
               </div>
             )}
-            {submission.clauses.map((clause) => {
-              const requiredEvidenceIds = [
-                ...new Set([
-                  ...(clause.citations ?? []).map(
-                    (citation) => citation.evidence_id,
-                  ),
-                  ...(clause.assessment?.conditions ?? []).flatMap(
-                    (condition) => condition.evidence_ids,
-                  ),
-                ]),
-              ];
-              return (
-                <div className="context-section" key={clause.amendment_id}>
-                  <h3>Clause {clause.clause_ref}</h3>
-                  <p className="clause-text" style={{ marginTop: 12 }}>
-                    {clause.terms}
-                  </p>
-                  <p className="assessment-copy" style={{ marginTop: 12 }}>
-                    {clause.rationale}
-                  </p>
-                  <div className="citations">
-                    {requiredEvidenceIds.map((id) => {
-                      const opened = viewedEvidenceIds.includes(id);
-                      const quote = (clause.citations ?? []).find(
-                        (citation) => citation.evidence_id === id,
-                      )?.quote;
-                      return (
-                        <button
-                          className={`citation ${opened ? "viewed" : ""}`}
-                          key={id}
-                          onClick={() => showEvidence(id, quote)}
-                        >
-                          <Icon name={opened ? "check" : "file"} size={12} />
-                          {citationLabel(run, id)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="source-note">
-                    Open the submitted source documents as the selected decision
-                    owner before recording sign-off.
-                  </p>
-                  <div style={{ marginTop: 10 }}>
-                    {clause.roles.map((role) => (
-                      <span className="role-chip" key={role}>
-                        {roleNames[role] ?? role}:{" "}
-                        {clause.decisions[role]
-                          ? humanize(clause.decisions[role].decision)
-                          : "Needs review"}
-                      </span>
-                    ))}
-                  </div>
-                  {Object.entries(clause.decisions).map(([role, value]) => (
-                    <p className="source-note" key={role}>
-                      {roleNames[role] ?? role} · {humanize(value.decision)}:{" "}
-                      {value.reason}
-                    </p>
+          {submission.clauses.map((clause) => {
+            const citations = clause.citations ?? [];
+            const requiredEvidenceIds = [
+              ...new Set([
+                ...citations.map((citation) => citation.evidence_id),
+                ...(clause.assessment?.conditions ?? []).flatMap(
+                  (condition) => condition.evidence_ids,
+                ),
+              ]),
+            ];
+            const citedIds = new Set(
+              citations.map(({ evidence_id }) => evidence_id),
+            );
+            const citedSources = run.evidence.filter((source) =>
+              citedIds.has(source.id),
+            );
+            const terms = clause.terms.trim().replace(/\s+/g, " ");
+            const termsSource = terms
+              ? citedSources.find(
+                  (source) =>
+                    (source.kind === "docx" || source.kind === "tracker") &&
+                    source.text.replace(/\s+/g, " ").includes(terms),
+                )
+              : undefined;
+            const note = clause.counsel_comment ?? clause.rationale;
+            const policyRefs =
+              note.match(/\b(?:PB-\d+|G\d+)\b/g) ??
+              clause.assessment?.policy_refs ??
+              [];
+            const policyBasis = policyRefs.flatMap((rule) => {
+              const source = policyPassage(citedSources, rule);
+              return source ? [{ evidence_id: source.id, quote: rule }] : [];
+            });
+            const canDecide =
+              !submission.stale &&
+              clause.roles.includes(actor.role) &&
+              !clause.decisions[actor.role] &&
+              actor.id !== submission.submitted_by;
+            const evidenceOpened = requiredEvidenceIds.every(
+              (id) =>
+                documentCoveredEvidenceIds.includes(id) &&
+                run.evidence.some((source) => source.id === id),
+            );
+            const evidenceHintId = `escalation-evidence-${submission.id}-${clause.amendment_id}`;
+            return (
+              <div className="context-section" key={clause.amendment_id}>
+                <h3>Clause {clause.clause_ref}</h3>
+                <p>
+                  <strong>Submitted wording</strong>
+                </p>
+                <p className="clause-text">
+                  {clause.terms}
+                  {termsSource && (
+                    <InlineCitations
+                      run={run}
+                      citations={[
+                        { evidence_id: termsSource.id, quote: clause.terms },
+                      ]}
+                      showEvidence={showEvidence}
+                    />
+                  )}
+                </p>
+                <p className="escalation-reason-label">
+                  <strong>
+                    {clause.counsel_comment
+                      ? "Commercial Counsel’s comment"
+                      : "Escalation rationale"}
+                  </strong>
+                </p>
+                <p className="clause-text">
+                  {note}
+                  <InlineCitations
+                    run={run}
+                    citations={policyBasis}
+                    showEvidence={showEvidence}
+                  />
+                </p>
+                <EvidenceDocuments
+                  run={run}
+                  evidenceIds={requiredEvidenceIds}
+                  documentCoveredEvidenceIds={documentCoveredEvidenceIds}
+                  showEvidence={showEvidence}
+                />
+                <div>
+                  {clause.roles.map((role) => (
+                    <span className="role-chip" key={role}>
+                      {roleNames[role] ?? role}:{" "}
+                      {clause.decisions[role]
+                        ? humanize(clause.decisions[role].decision)
+                        : "Needs review"}
+                    </span>
                   ))}
-                  {!submission.stale &&
-                    clause.roles.includes(actor.role) &&
-                    !clause.decisions[actor.role] &&
-                    actor.id !== submission.submitted_by && (
-                      <button
-                        className="button secondary small"
-                        style={{ marginTop: 12 }}
-                        disabled={
-                          busy ||
-                          !requiredEvidenceIds.every(
-                            (id) =>
-                              run.evidence.some(
-                                (evidence) => evidence.id === id,
-                              ) && documentCoveredEvidenceIds.includes(id),
-                          )
-                        }
-                        onClick={() =>
-                          setDecision({ submissionId: submission.id, clause })
-                        }
-                      >
-                        Record decision as {roleNames[actor.role] ?? actor.role}
-                      </button>
-                    )}
                 </div>
-              );
-            })}
-          </div>
-        ))
+                {Object.entries(clause.decisions).map(([role, value]) => (
+                  <p className="source-note" key={role}>
+                    {roleNames[role] ?? role} · {humanize(value.decision)}:{" "}
+                    {value.reason}
+                  </p>
+                ))}
+                {canDecide && (
+                  <div className="escalation-decision-action">
+                    {!evidenceOpened && (
+                      <p className="source-note" id={evidenceHintId}>
+                        Open the required documents before recording your
+                        decision.
+                      </p>
+                    )}
+                    <button
+                      className="button secondary small"
+                      type="button"
+                      disabled={busy || !evidenceOpened}
+                      aria-describedby={
+                        evidenceOpened ? undefined : evidenceHintId
+                      }
+                      onClick={() =>
+                        setDecision({ submissionId: submission.id, clause })
+                      }
+                    >
+                      Record decision
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {confirmSubmit && (
+        <ReviewConfirmationDialog
+          key={run.version}
+          clauses={run.clauses.filter(
+            (clause) => clause.effective_action === "escalate",
+          )}
+          submitOnly
+          busy={busy}
+          canConfirm={canSubmit}
+          close={closeSubmit}
+          confirm={async (comments) => {
+            await submit(comments);
+            setConfirmSubmit(false);
+          }}
+        />
       )}
       {decision && (
         <DecisionDialog
           busy={busy}
           close={closeDecision}
-          role={roleNames[actor.role] ?? actor.role}
           clauseRef={decision.clause.clause_ref}
           save={async (values) => {
             await mutate(

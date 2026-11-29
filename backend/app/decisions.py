@@ -56,7 +56,7 @@ def build_decisions(records: list[dict], store: Store, actor_id: str) -> dict:
                     if not current or submission['submitted_by'] == actor_id:
                         continue
                     status, decided = 'needs_review', None
-                    reason = request.get('rationale') or ''
+                    reason = request.get('counsel_comment') or request.get('rationale') or ''
                 requested = dates.get(submission['id'])
                 title = request.get('clause_title') or (
                     clause['amendment'].get('clause_title', '') if clause else ''

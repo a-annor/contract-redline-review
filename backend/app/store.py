@@ -53,7 +53,7 @@ class Store:
         self.event(record, actor_id, 'run_created', 'Review started')
         return record
 
-    def save(self, record, *, preserve_views=False, audit=None):
+    def save(self, record, *, preserve_views=False, audit_events=()):
         # Visibility is separate so an in-flight worker cannot undo an archive
         # by saving the older run snapshot it began processing.
         with self.lock, self.connect() as db:
@@ -69,7 +69,7 @@ class Store:
             record['updated_at'] = now()
             state = {k: v for k, v in record.items() if k not in {'events', 'archived', 'archived_at'}}
             db.execute('INSERT INTO runs(id,state) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state', (record['id'], json.dumps(state)))
-            if audit:
+            for audit in audit_events:
                 self._insert_event(db, record, *audit)
 
     def get(self, run_id):

@@ -274,6 +274,45 @@ export function MatterReview({
     run.matter_status === "negotiated" || run.matter_status === "escalated"
       ? "signed"
       : "negotiated";
+  const exportButton = isCounsel ? (
+    <button
+      className="button secondary"
+      type="button"
+      disabled={!run.can_export || busy}
+      onClick={() => void exportFile()}
+      title={
+        run.can_export
+          ? "Download the current reviewed workbook"
+          : "Complete the required review before downloading"
+      }
+    >
+      <Icon name="download" size={14} />
+      Export Excel
+    </button>
+  ) : null;
+  const escalations =
+    tab === "review" && (run.can_submit || run.escalations.length > 0) ? (
+      <Escalations
+        run={run}
+        focusedEscalationId={focusedEscalationId}
+        actor={actor}
+        busy={busy}
+        mutate={mutate}
+        showEvidence={showEvidence}
+        documentCoveredEvidenceIds={documentCoverage}
+        submit={async (comments) => {
+          await mutate(
+            "/escalations",
+            { escalation_comments: comments },
+            "POST",
+            false,
+          );
+          setNotice(
+            "The reviewed terms were submitted for the required sign-offs.",
+          );
+        }}
+      />
+    ) : null;
 
   return (
     <>
@@ -305,21 +344,7 @@ export function MatterReview({
                 {nextLifecycle === "signed" ? "Mark signed" : "Mark negotiated"}
               </button>
             )}
-          {isCounsel && (
-            <button
-              className="button secondary"
-              disabled={!run.can_export || busy}
-              onClick={() => void exportFile()}
-              title={
-                run.can_export
-                  ? "Download the current reviewed workbook"
-                  : "Complete the required review before downloading"
-              }
-            >
-              <Icon name="download" size={14} />
-              Export Excel
-            </button>
-          )}
+          {exportButton}
         </div>
       </div>
       <MatterDetails
@@ -470,7 +495,9 @@ export function MatterReview({
         (ordered.length ? (
           <>
             <div className="section-title">
-              <h2>Amendment review</h2>
+              <h2 id="amendment-review-title" tabIndex={-1}>
+                Amendment review
+              </h2>
               <button className="button ghost small" onClick={nextUnreviewed}>
                 <Icon name="arrow" size={11} />
                 Next unreviewed
@@ -540,44 +567,40 @@ export function MatterReview({
             </Empty>
           </div>
         ))}
-      {tab === "review" &&
-        (run.required_roles.length > 0 || run.escalations.length > 0) && (
-          <Escalations
-            run={run}
-            focusedEscalationId={focusedEscalationId}
-            actor={actor}
-            busy={busy}
-            mutate={mutate}
-            showEvidence={showEvidence}
-            viewedEvidenceIds={actorViews}
-            documentCoveredEvidenceIds={documentCoverage}
-            submit={() =>
-              act(
-                "/escalations",
-                "The reviewed terms were submitted for the required sign-offs.",
-              )
-            }
-          />
-        )}
-      <div hidden={tab !== "review"}>
+      {isCounsel && escalations}
+      <div className="matter-recommendations" hidden={tab !== "review"}>
         <OverallAssessment
           key={`${run.id}:${run.version}`}
           run={run}
           isCounsel={isCounsel}
           busy={busy}
-          save={(decision, summary) =>
-            decision
-              ? mutate(
-                  "/complete",
-                  { ...decision, summary_text: summary },
-                  "POST",
-                  false,
-                )
-              : mutate("/summary", { text: summary }, "PUT", false)
+          saveSummary={(text, nextStep) =>
+            mutate("/summary", { text, next_step: nextStep }, "PUT", false)
           }
+          completeReview={(decision, summary, escalationComments) =>
+            mutate(
+              "/complete",
+              {
+                ...decision,
+                expected_summary_text: summary,
+                submit_escalation: escalationComments !== null,
+                escalation_comments: escalationComments ?? {},
+              },
+              "POST",
+              false,
+            )
+          }
+          openClause={(id) => {
+            setClauseId(id);
+            const heading = document.getElementById("amendment-review-title");
+            heading?.focus({ preventScroll: true });
+            heading?.scrollIntoView({ block: "start" });
+          }}
           showEvidence={showEvidence}
+          exportButton={exportButton}
         />
       </div>
+      {!isCounsel && escalations}
       {(tab === "history" || tab === "processing") && (
         <div className="panel panel-pad">
           <div className="section-title">

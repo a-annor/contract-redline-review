@@ -3,7 +3,7 @@ export type NextStep = "ready_to_sign" | "negotiate" | "escalate" | null;
 export type ReviewDecisionAction = NonNullable<NextStep>;
 export interface ReviewDecision {
   action: ReviewDecisionAction;
-  reason: string;
+  reason: string | null;
   actor_id: string;
   version: number;
 }
@@ -156,6 +156,7 @@ export interface Clause {
   required_evidence_ids: string[];
   required_document_keys: string[];
   effective_action?: Recommendation | null;
+  conditional_approval_roles?: string[];
 }
 export interface ProcessingIssue {
   id: string;
@@ -181,6 +182,7 @@ export interface Decision {
 }
 export interface EscalationClause {
   rationale: string;
+  counsel_comment?: string;
   citations: Citation[];
   assessment: Assessment;
   source_versions: Record<string, string>;
@@ -254,6 +256,7 @@ export interface RunDetail extends Run {
     edited: boolean;
     stale: boolean;
     accepted?: boolean;
+    accepted_next_step?: ReviewDecisionAction | null;
     ai_draft?: { text: string; evidence_ids: string[] };
   };
   cover_note_assessment: string;

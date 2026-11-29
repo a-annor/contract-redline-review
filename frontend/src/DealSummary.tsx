@@ -1,13 +1,16 @@
 import { InlineCitations } from "./ClauseEvidence";
 import type { RunDetail } from "./types";
-import { ErrorBanner, Icon } from "./ui";
+import { ErrorBanner, Icon, Pill } from "./ui";
 
 export function DealSummary({
   run,
   busy,
+  assessmentReady,
   accepted,
+  acceptedTitle,
   editText,
   error,
+  needsReview,
   canAccept,
   onAccept,
   onEditTextChange,
@@ -15,9 +18,12 @@ export function DealSummary({
 }: {
   run: RunDetail;
   busy: boolean;
+  assessmentReady: boolean;
   accepted: boolean;
+  acceptedTitle: string;
   editText: string | null;
   error: string;
+  needsReview: boolean;
   canAccept: boolean;
   onAccept?: () => void;
   onEditTextChange?: (text: string | null) => void;
@@ -25,7 +31,8 @@ export function DealSummary({
 }) {
   const summary = run.summary;
   const aiDraft = summary.ai_draft ?? (!summary.edited ? summary : undefined);
-  const editing = editText !== null && Boolean(onEditTextChange);
+  const editing =
+    assessmentReady && editText !== null && Boolean(onEditTextChange);
   const showSavedCopy = summary.text.trim() && summary.text !== aiDraft?.text;
   const draftContent = aiDraft?.text.trim() ? (
     <p className="clause-text">
@@ -54,22 +61,24 @@ export function DealSummary({
       )}
       <div className="section-title">
         <h2 id="deal-summary-title">
-          {accepted ? "Accepted deal summary" : "Draft AI deal summary"}
+          {accepted ? acceptedTitle : "Draft AI deal summary"}
         </h2>
         {onEditTextChange && !editing && (
           <div className="button-row">
             <button
               className="button secondary small"
               type="button"
-              disabled={busy}
+              disabled={busy || !assessmentReady}
               onClick={() => onEditTextChange(summary.text)}
             >
               <Icon name="edit" size={13} />
-              {summary.text.trim() ? "Edit summary" : "Write summary"}
+              {summary.text.trim() || !assessmentReady
+                ? "Edit summary"
+                : "Write summary"}
             </button>
             {onAccept &&
-              (!accepted || summary.stale) &&
-              summary.text.trim() && (
+              (!accepted || needsReview) &&
+              (summary.text.trim() || !assessmentReady) && (
                 <button
                   className="button primary small"
                   type="button"
@@ -84,13 +93,18 @@ export function DealSummary({
       </div>
       {error && <ErrorBanner message={error} />}
       {!accepted &&
-        (draftContent || (
-          <p className="clause-text">
-            The AI draft is unavailable for this review.
-          </p>
-        ))}
+        (draftContent ||
+          (assessmentReady ? (
+            <p className="clause-text">
+              The AI draft is unavailable for this review.
+            </p>
+          ) : (
+            <Pill value="pending">
+              {run.matter_status === "failed" ? "Unavailable" : "Pending"}
+            </Pill>
+          )))}
       {accepted && !editing && <p className="clause-text">{summary.text}</p>}
-      {summary.stale && summary.text.trim() && onEditTextChange && (
+      {needsReview && summary.text.trim() && onEditTextChange && (
         <p className="inline-alert deal-summary-copy" role="status">
           Check that the summary reflects the latest decisions before accepting
           it.

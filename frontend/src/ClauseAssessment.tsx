@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import type { Assessment, Evidence, RunDetail } from "./types";
 import { InlineCitations } from "./ClauseEvidence";
-import { citationLabel, inlineCitationLabel } from "./citations";
+import { citationLabel, inlineCitationLabel, policyPassage } from "./citations";
 import { Pill, roleNames } from "./ui";
 
 const clauseNumber = String.raw`\d+(?:\.\d+)+(?:\([a-z0-9]+\))?`;
@@ -10,15 +10,6 @@ const clauseMentions = new RegExp(
   "gi",
 );
 const clauseNumbers = new RegExp(`(${clauseNumber})`, "gi");
-
-function policyPassage(sources: Evidence[], rule: string) {
-  return sources.find(
-    (source) =>
-      source.kind === "policy" &&
-      (source.locator.startsWith(`${rule} `) ||
-        source.text.split("\n").some((line) => line.startsWith(`**${rule} `))),
-  );
-}
 
 function relatedClausePassage(sources: Evidence[], clause: string) {
   return sources.find(

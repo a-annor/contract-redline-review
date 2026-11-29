@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, ConfigDict, StringConstraints, model_validator
 
 NonBlankText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+ReviewComment = Annotated[NonBlankText, Field(max_length=2000)]
 
 Classification = Literal['within_standard', 'within_fallback', 'outside_playbook', 'non_negotiable']
 Action = Literal['accept', 'counter', 'escalate', 'reject']
@@ -170,13 +171,19 @@ class ReviewAction(BaseModel):
 class EvidenceView(ReviewAction):
     whole_document: bool = False
 
-class ReviewCompletion(ReviewAction):
+class EscalationSubmission(ReviewAction):
+    escalation_comments: dict[str, ReviewComment] = Field(default_factory=dict)
+
+class ReviewCompletion(EscalationSubmission):
     action: Literal['negotiate', 'escalate', 'ready_to_sign']
-    reason: Annotated[NonBlankText, Field(max_length=2000)]
+    reason: ReviewComment | None = None
     summary_text: NonBlankText | None = None
+    expected_summary_text: NonBlankText | None = None
+    submit_escalation: bool = False
 
 class SummaryUpdate(ReviewAction):
     text: NonBlankText
+    next_step: Literal['negotiate', 'escalate', 'ready_to_sign'] | None = None
 
 class LifecycleUpdate(ReviewAction):
     status: Literal['negotiated', 'signed']

@@ -151,6 +151,20 @@ def test_undetermined_assessment_does_not_become_ready_to_sign(tmp_path):
     assert next_step(run) is None
 
 
+def test_conditional_approvals_stay_out_of_escalation_queue(tmp_path):
+    store = Store(tmp_path / 'reviews.sqlite3')
+    run = ready_run(store, action='counter', classification='outside_playbook', policy_ref='PB-01')
+    assessment = run['clauses'][0]['assessment']
+    assessment['policy_refs'].append('G5')
+    state = detail(run, store)
+    assert state['clauses'][0]['conditional_approval_roles'] == ['GC']
+    assert state['required_roles'] == []
+    assert state['next_step'] == 'negotiate'
+
+    assessment['policy_refs'].append('G9')
+    assert detail(run, store)['clauses'][0]['conditional_approval_roles'] == []
+
+
 def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store)
@@ -161,6 +175,7 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     assert old['recommendation'] == 'accept'
     assert new['recommendation'] == 'counter'
     assert run['clauses'][0]['original_assessment'] == original
+    assert run['clauses'][0]['counsel_comment'] == 'Use the standard wording.'
     assert not run['reviewed']
     assert not run['clauses'][0]['confirmed']
     assert run['summary']['stale']

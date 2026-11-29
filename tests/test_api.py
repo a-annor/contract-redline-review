@@ -129,6 +129,157 @@ def test_counsel_can_accept_deal_summary_before_clause_review_is_complete(api, e
     }
 
 
+def test_save_and_submit_freezes_review_and_routes_one_packet(api):
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    store = app.state.store
+    url = f'/api/runs/{run["id"]}'
+    expected_summary = run['summary']['text']
+    acceptance = client.put(f'{url}/summary', json=request_body(run, text=expected_summary, next_step='escalate'))
+    assert acceptance.json()['summary']['accepted_next_step'] == 'escalate'
+    body = request_body(run, action='escalate',
+                        expected_summary_text=expected_summary, submit_escalation=True,
+                        escalation_comments={'new-amendment': '  Please approve the proposed terms.  '})
+    assert client.post(f'{url}/complete', json=body).status_code == 409
+    assert not store.get(run['id'])['escalations']
+
+    run = store.get(run['id'])
+    finish_review(run)
+    run['reviewed'] = False
+    store.save(run)
+    assert client.post(f'{url}/complete', json={**body, 'actor_id':'gc-demo'}).status_code == 409
+    assert client.post(f'{url}/complete', json={**body, 'expected_version':run['version'] + 1}).status_code == 409
+    assert client.post(f'{url}/complete', json={**body, 'expected_summary_text':None}).status_code == 409
+    assert client.post(f'{url}/complete', json={**body, 'escalation_comments':{}}).status_code == 409
+    assert client.post(f'{url}/complete', json={
+        **body, 'escalation_comments':{'new-amendment':'   '},
+    }).status_code == 422
+    assert client.post(f'{url}/complete', json={
+        **body, 'escalation_comments':{**body['escalation_comments'], 'unrelated':'Other terms.'},
+    }).status_code == 409
+    assert not store.get(run['id'])['reviewed'] and not store.get(run['id'])['escalations']
+    first = client.post(f'{url}/complete', json=body)
+    assert first.status_code == 200
+    state = first.json()
+    packet, = state['escalations']
+    assert state['reviewed'] and state['can_export']
+    assert state['matter_status'] == 'escalated'
+    assert state['review_decision']['reason'] is None
+    assert packet['review_decision'] == state['review_decision']
+    assert packet['clauses'][0]['roles'] == ['GC']
+    assert packet['clauses'][0]['terms'] == 'Proposed wording.'
+    assert packet['clauses'][0]['counsel_comment'] == 'Please approve the proposed terms.'
+    assert packet['clauses'][0]['rationale'] == run['clauses'][0]['assessment']['rationale']
+    worklist = client.get('/api/decisions?actor_id=gc-demo').json()['decisions']
+    assert worklist[0]['reason'] == 'Please approve the proposed terms.'
+
+    repeated = client.post(f'{url}/complete', json=body)
+    assert repeated.status_code == 200
+    assert repeated.json()['escalations'] == [packet]
+    altered = client.post(f'{url}/complete', json={
+        **body, 'escalation_comments':{'new-amendment':'Different comment.'},
+    })
+    assert altered.status_code == 409
+    assert store.get(run['id'])['escalations'] == [packet]
+    audit = [event for event in store.events(run['id'])
+             if event['action'] in ('review_completed', 'escalation_submitted')]
+    assert [event['action'] for event in audit] == ['review_completed', 'escalation_submitted']
+    assert audit[-1]['detail'] == packet['id']
+    [reviewer_item] = client.get('/api/decisions?actor_id=gc-demo').json()['decisions']
+    assert reviewer_item['submission_id'] == packet['id'] and reviewer_item['requested_at']
+    assert client.get('/api/decisions?actor_id=hcl-demo').json()['decisions'] == []
+
+
+def test_save_for_negotiation_leaves_escalation_unsent(api):
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    run['reviewed'] = False
+    run['summary'].update(accepted=True, accepted_next_step='negotiate')
+    app.state.store.save(run)
+    url = f'/api/runs/{run["id"]}/complete'
+    body = request_body(run, action='negotiate', reason='Negotiate before seeking sign-off.',
+                        expected_summary_text=run['summary']['text'])
+    assert client.post(url, json={**body, 'submit_escalation':True}).status_code == 409
+    missing_comment = client.post(url, json={key: value for key, value in body.items() if key != 'reason'})
+    assert missing_comment.status_code == 409
+    assert 'Add a comment' in missing_comment.json()['detail']
+    assert not app.state.store.get(run['id'])['reviewed']
+    saved = client.post(url, json=body)
+    assert saved.status_code == 200 and saved.json()['reviewed']
+    assert not saved.json()['escalations']
+    assert client.get('/api/decisions?actor_id=gc-demo').json()['decisions'] == []
+
+
+@pytest.mark.parametrize('summary_change', ['stale', 'unaccepted', 'rewritten', 'different_next_step'])
+def test_review_confirmation_rechecks_summary_before_submission(api, summary_change):
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    run['reviewed'] = False
+    expected_summary = run['summary']['text']
+    run['summary'].update(
+        text='A newer deal summary.' if summary_change == 'rewritten' else expected_summary,
+        stale=summary_change == 'stale', accepted=summary_change != 'unaccepted',
+        accepted_next_step='negotiate' if summary_change == 'different_next_step' else 'escalate',
+    )
+    app.state.store.save(run)
+
+    denied = client.post(f'/api/runs/{run["id"]}/complete', json=request_body(
+        run, action='escalate', reason='Request sign-off.', expected_summary_text=expected_summary, submit_escalation=True,
+    ))
+    assert denied.status_code == 409 and 'accept' in denied.json()['detail']
+    state = app.state.store.get(run['id'])
+    assert state['summary'] == run['summary']
+    assert not state['reviewed'] and not state['escalations']
+
+
+def test_review_and_escalation_are_rolled_back_if_saving_the_audit_fails(api, monkeypatch):
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    run['reviewed'] = False
+    run['summary']['accepted'] = True
+    store = app.state.store
+    store.save(run)
+    insert_event = store._insert_event
+
+    def fail_escalation_audit(db, record, actor, action, detail):
+        if action == 'escalation_submitted':
+            raise RuntimeError('Synthetic write failure.')
+        insert_event(db, record, actor, action, detail)
+
+    monkeypatch.setattr(store, '_insert_event', fail_escalation_audit)
+    response = client.post(f'/api/runs/{run["id"]}/complete', json=request_body(
+        run, action='escalate', reason='Review the submitted terms.',
+        expected_summary_text=run['summary']['text'], submit_escalation=True,
+        escalation_comments={'new-amendment':'Review the submitted terms.'},
+    ))
+    assert response.status_code == 500
+    state = store.get(run['id'])
+    assert not state['reviewed'] and not state['escalations'] and 'review_decision' not in state
+    assert [event['action'] for event in store.events(run['id'])] == ['run_created']
+
+
+def test_archived_matter_cannot_submit_an_escalation(api):
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    run['reviewed'] = False
+    run['summary']['accepted'] = True
+    app.state.store.save(run)
+    url = f'/api/runs/{run["id"]}'
+    assert client.post(f'{url}/archive', json=request_body(run)).status_code == 200
+    denied = client.post(f'{url}/complete', json=request_body(
+        run, action='escalate', reason='Request sign-off.', expected_summary_text=run['summary']['text'],
+        submit_escalation=True,
+    ))
+    assert denied.status_code == 409 and 'Restore' in denied.json()['detail']
+    assert not app.state.store.get(run['id'])['reviewed']
+    assert client.get(f'{url}').json()['escalations'] == []
+    assert client.post(f'{url}/escalations', json=request_body(run)).status_code == 409
+
+
 def test_view_record_does_not_allow_confirmation_by_wrong_role(api):
     client,app,_=api
     run=seed(app)
@@ -690,9 +841,14 @@ def test_returned_matter_requires_a_comment_and_cannot_bypass_review(api, decisi
     run = seed(app,action='escalate',classification='outside_playbook',roles=['GC'],policy_ref='PB-01')
     finish_review(run)
     app.state.store.save(run)
-    submitted = client.post(f'/api/runs/{run["id"]}/escalations',json=request_body(run))
+    endpoint = f'/api/runs/{run["id"]}/escalations'
+    assert client.post(endpoint, json=request_body(run)).status_code == 409
+    submitted = client.post(endpoint, json=request_body(
+        run, escalation_comments={'new-amendment':'Please review the proposed exception.'},
+    ))
     assert submitted.status_code == 200
     packet = submitted.json()['escalations'][-1]
+    assert packet['clauses'][0]['counsel_comment'] == 'Please review the proposed exception.'
     for citation in packet['clauses'][0]['citations']:
         response = client.post(f'/api/runs/{run["id"]}/evidence/{citation["evidence_id"]}/view',
                                json=request_body(run,actor_id='gc-demo'))

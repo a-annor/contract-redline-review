@@ -405,6 +405,7 @@ export interface SelectOption {
 export function Select({
   id,
   label,
+  describedBy,
   value,
   options,
   onChange,
@@ -413,6 +414,7 @@ export function Select({
 }: {
   id?: string;
   label: string;
+  describedBy?: string;
   value: string;
   options: SelectOption[];
   onChange: (value: string) => void;
@@ -501,6 +503,7 @@ export function Select({
         className="select-trigger"
         role="combobox"
         aria-label={label}
+        aria-describedby={describedBy}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
