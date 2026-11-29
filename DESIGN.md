@@ -2,10 +2,9 @@
 
 | Area | Preference |
 | --- | --- |
-| Brand | Use Verity and “Intelligent contract review and negotiation support.” Keep the black circle with a white document icon beside the name and as the browser icon. Keep the header brand left-aligned. |
-| Colour and type | Keep colour, fonts, sizes and line heights in `frontend/src/theme.css`. Use black, white, softened Checkout blue and very light blue. Use white text on blue table headers. Use the shared interface font for notes and review text. Keep chart labels readable at every size and use up to ten distinct theme colours for trend lines. |
-| Layout and controls | Keep styling consistent across screens. Use white chart cards and avoid decorative outlines and borders. Retain visible keyboard focus. Keep table headers visible in empty reviewer lists. Omit introductory labels above headings. |
-| Copy and feedback | Use sentence case, plain language and no em dashes in app-authored copy. Preserve original source wording and standard acronyms. Use light red with dark red text for errors and light blue for information. Keep technical diagnostics out of the review flow. |
-| Sign-in and setup | Centre the tagline below the brand in a wide sign-in card. Place the underlined profile switch below Sign in. Put New run on All matters, keep the merchant popup height steady, and collect supporting files on the next page. Prefill the registry details, redlines and cover note. |
-| Evidence and review | Show original PDFs and images, link to original Word downloads, and keep OCR text internal. Match the Cover note and Amendment review headings above their cards and use the same Evidence dropdown. Match Evidence and Your judgement styling. Put the document count after the matter status in a white box sized like Export Excel. Count unchanged documents once per reviewer and record citation clicks and clause confirmations separately. |
-| Saving and charts | Show the AI-recommended next step separately from counsel’s decision. Use Accept summary for the AI draft and Save summary for edits. Keep the AI draft collapsed above the accepted summary. Save review records the next step, mandatory comment and accepted summary. Sending stays manual. Show one count per series for the selected week on trend charts. |
+| Brand | Use Verity and “Intelligent contract review and negotiation support.” Use a white document icon in a black circle. Keep the header brand left-aligned. |
+| Colour and type | Use black, white, softened Checkout blue and very light blue. Keep colours, fonts, sizes and line heights in `frontend/src/theme.css`. Use one shared interface font and white text on blue table headers. |
+| Layout and controls | Reuse existing components and spacing. Use white cards and avoid decorative outlines and introductory labels above headings. Keep keyboard focus visible and text readable at every screen size. |
+| Copy and feedback | Use plain language and sentence case. Keep app-authored copy free of em dashes and preserve source wording. Use light red with dark red text for errors, and light blue for information. Explain the next action in user-facing errors. |
+| Evidence and decisions | Use consistent, clickable citations to the original source. Keep AI suggestions distinct from decisions recorded by people. |
+| Charts | Use readable labels and distinct theme colours across trend series. |

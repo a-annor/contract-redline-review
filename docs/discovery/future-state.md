@@ -10,7 +10,7 @@ Login offers Jane Doe (Commercial Counsel) or Alex Morgan (General Counsel) usin
 
 **New run** opens a popup for selecting a deal and naming the run. **Continue** opens the supporting documents page, where counsel can check linked files and add PDF, DOCX, PNG or JPEG files before starting. The review loads deal details, the redline tracker and markup, and the cover note from the selected registry record. The **From deal registry** note in the review opens that source record.
 
-Commercial Counsel Home provides **New run** and existing merchant runs. The **In escalation review** count covers escalated matters with outstanding reviewer decisions. General Counsel Home provides **Needs review, Accepted, Declined and Returned** counts and matching filters, plus an **Overview** button. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it goes to the exact submitted terms. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show returned or declined outcomes before acceptance. Previous terms remain identified. Open a matter to view its escalations. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. The API and exported audit record include version identifiers. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. After processing completes, counsel reviews the findings.
+Commercial Counsel Home provides **New run** and existing merchant runs. The **In escalation review** count covers escalated matters with outstanding reviewer decisions. General Counsel Home provides **Needs review, Accepted, Declined and Returned** counts and matching filters, plus an **Overview** button. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it goes to the exact submitted terms. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show returned or declined outcomes before acceptance. Previous terms remain identified. Open a matter to view its escalations. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. Review history records the version affected by each action. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. After processing completes, counsel reviews the findings.
 
 | Field / section | Initial build | Later integration |
 |---|---|---|
@@ -69,13 +69,11 @@ flowchart TD
     userReview --> updated["Revalidate decisions; update next step, escalation roles and summary"]
     updated --> gate{"Required source documents opened and clauses confirmed?"}
     gate -->|No| userReview
-    gate -->|Yes| complete["Review complete: Excel download enabled"]
-
-    complete --> next{"Recommended next step"}
-    next -->|ready_to_sign| sign["User communicates readiness and Sales summary"]
-    next -->|negotiate| negotiate["User prepares counter-positions and Sales update"]
-    next -->|escalate| escalation["Show who, exact terms, reason and cited evidence"]
-    escalation --> submit["User submits frozen escalation version"]
+    gate -->|Yes| next{"Counsel reviews the suggested next step"}
+    next -->|ready_to_sign| sign["Confirm save, then communicate readiness"]
+    next -->|negotiate| negotiate["Confirm save, then prepare counter-positions"]
+    next -->|escalate| escalation["Review or edit each clause comment"]
+    escalation --> submit["Confirm save and submit frozen terms and comments"]
     submit --> decision["Named roles record Accept, Decline or Return"]
     decision --> actions["Update outstanding actions and contractual position"]
     actions --> changed{"Terms or assessments changed?"}
@@ -166,7 +164,8 @@ Confirm structured-output support, quota and provider data terms during setup. E
 | Validate | Identify incomplete or unsupported output. | Resolve short evidence IDs and selected policy rules to exact source passages. Check amendment coverage, policy routing and numerical conditions. When the matter is batched, recheck combined findings for conflicts before making the review available. |
 | Consolidate | Produce a consistent matter position. | Aggregate clause actions using playbook rules and identify all required escalation roles. Generate the 3–5 sentence Sales summary from validated findings, with links to supporting assessments. |
 | User review | Verify evidence and decide the position. | Show material issues first and group routine edits while retaining explicit clause confirmation. Citation clicks open source passages and record evidence views; overrides require reasons and preserve the AI proposal. |
-| Save review | Save counsel’s next step and mandatory comment with the accepted deal summary. | Accept the summary independently of clause review. Save the review after source openings, clause confirmations and any required evidence dispositions. Counsel sends the summary separately. |
+| Review decision | Link each clause to its confirmation, decision and any approvers. | Keep the original AI recommendation visible. Show the inferred next step from confirmed clauses. Open the selector for an override or unresolved outcome. Keep Sales follow-up with its cited finding. |
+| Save review | Save counsel’s next step and accepted summary after a short confirmation. | If escalating, reuse or edit a comment for each clause. Verity freezes the wording, comment and evidence for the reviewer. Require a reason when counsel changes the suggested next step. |
 | Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show the assigned roles, exact terms, reason and citations. Reviewers accept, decline or return frozen terms with a mandatory comment. All named roles must accept before counsel can record a signature, with ordinary review blockers still enforced. Prevent self-approval and hard-line waivers. |
 | Update and export | Keep outputs aligned with human decisions. | Recompute the position after overrides and escalation outcomes. Changed terms invalidate affected review/sign-off state. Keep user edits and mark the summary for review. Excel is available after user review, including pending escalations. |
 | Record history | Explain what happened during the run. | Persist user actions (views, confirmations, overrides, submissions and decisions) and automated events (extraction, model/version, validation, retries, duration and cost where available), linked by run ID. Show a readable timeline; do not store private model reasoning. |
@@ -185,7 +184,7 @@ The escalation matrix and clause-specific routes are in the [playbook](../../pla
 | Deal summary | Preserve the cited AI draft. Counsel can edit a copy that reflects reviewed decisions, blockers, pending sign-offs and next actions. |
 | Matter next step | `ready_to_sign`, `negotiate` or `escalate`, with justification and required roles, derived under the playbook. |
 | Escalation packet | Exact proposed terms, counsel’s reason, named roles, citations and submitted version. Pending and recorded decisions remain visible. |
-| Reviewed Excel | Matter and counsel decision, clause findings, evidence and escalation outcomes. Separate User history and Processing sheets record the review trail. |
+| Reviewed Excel | Overview contains deal details, the final decision, clause counts and escalations. Assessment opens with the cover note and assessment, followed by the clause table. Deal summary has its own tab with citations by source name and location. |
 | Run history | User and automated events with actor, action, timestamp, reason where relevant and affected version. |
 
 Original sources remain accessible before review completion. The completion gate applies to reviewed Excel export and escalation submission. Approval resolves the submitted exception. Counsel must resolve any remaining blockers before signing. External communication remains a user action.
