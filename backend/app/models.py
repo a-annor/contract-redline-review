@@ -58,7 +58,9 @@ class Evidence(BaseModel):
     source_hash: str = ''
     filename: str | None = None  # input-root-relative; never an arbitrary server path
     page: int | None = None
+    # Docling coordinates in left, top, right, bottom order, in page units.
     bbox: list[float] | None = None
+    bbox_origin: Literal['BOTTOMLEFT', 'TOPLEFT'] | None = None
     extraction_method: str = 'native'
 
 class Revision(BaseModel):

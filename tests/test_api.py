@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from base64 import b64decode
 from hashlib import sha256
+from json import loads
 from pathlib import Path
 
 import pytest
@@ -484,6 +485,64 @@ def test_supporting_upload_preserves_registry_inputs_and_is_scoped_to_the_run(ap
         other['documents'] = [{**run['documents'][0], 'filename': path}]
         app.state.store.save(other)
         assert client.get(f'/api/runs/{other["id"]}/sources/{source_id}').status_code == 409
+
+
+def test_original_pdf_preview_renders_requested_page_with_source_checks(api):
+    client, app, settings = api
+    run = seed(app)
+    path = settings.input_root / 'order-form.pdf'
+    content = (ROOT / 'data/M-004_Northmere_Order_Form.pdf').read_bytes()
+    path.write_bytes(content)
+    run['documents'] = [{'id': 'order-form', 'filename': path.name,
+                         'source_hash': sha256(content).hexdigest()}]
+    app.state.store.save(run)
+    source = f'/api/runs/{run["id"]}/sources/order-form'
+
+    first = client.get(f'{source}/pages/1')
+    second = client.get(f'{source}/pages/2')
+    assert first.status_code == second.status_code == 200
+    assert first.headers['content-type'] == 'image/png'
+    assert first.headers['x-pdf-page-count'] == second.headers['x-pdf-page-count'] == '2'
+    assert first.content.startswith(b'\x89PNG\r\n\x1a\n') and first.content != second.content
+    assert client.get(source).content == content
+    assert client.get(f'{source}/pages/3').status_code == 404
+    other = seed(app)
+    assert client.get(f'/api/runs/{other["id"]}/sources/order-form/pages/1').status_code == 404
+    path.write_bytes(b'%PDF-Changed')
+    assert client.get(f'{source}/pages/1').status_code == 409
+
+
+def test_original_pdf_highlights_only_requested_evidence_on_that_page(api):
+    import pypdfium2
+
+    client, app, settings = api
+    run = seed(app)
+    path = settings.input_root / 'order-form.pdf'
+    content = (ROOT / 'data/M-004_Northmere_Order_Form.pdf').read_bytes()
+    path.write_bytes(content)
+    with pypdfium2.PdfDocument(path) as pdf:
+        width, height = pdf.get_page_size(0)
+    run['documents'] = [{'id': 'order-form', 'filename': path.name,
+                         'source_hash': sha256(content).hexdigest()}]
+    block = {'source_id': 'order-form', 'page': 1, 'bbox': [width*.1, height*.8, width*.9, height*.75],
+             'bbox_origin': 'BOTTOMLEFT'}
+    run['evidence'].extend([
+        {**block, 'id': 'selected'},
+        {**block, 'id': 'also-selected', 'bbox': [width*.2, height*.3, width*.6, height*.4], 'bbox_origin': 'TOPLEFT'},
+        {**block, 'id': 'uncited'},
+        {**block, 'id': 'other-page', 'page': 2},
+        {**block, 'id': 'other-document', 'source_id': 'different'},
+    ])
+    app.state.store.save(run)
+
+    page = f'/api/runs/{run["id"]}/sources/order-form/pages/1'
+    response = client.get(page, params={'highlights': 'selected,also-selected,other-page,other-document'})
+    assert response.status_code == 200
+    boxes = loads(response.headers['x-pdf-highlights'])
+    assert len(boxes) == 2
+    assert boxes[0] == pytest.approx([.1, .2, .9, .25])
+    assert boxes[1] == pytest.approx([.2, .3, .6, .4])
+    assert loads(client.get(page).headers['x-pdf-highlights']) == []
 
 
 @pytest.mark.parametrize('actor_id, header, filename, expected', [

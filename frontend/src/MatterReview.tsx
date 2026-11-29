@@ -7,6 +7,7 @@ import {
   evidenceLocation,
   sourceName,
   sourceUrl,
+  type ShowEvidence,
 } from "./citations";
 import type {
   Actor,
@@ -65,6 +66,7 @@ export function MatterReview({
     item: Evidence;
     quote?: string;
     wholeDocument?: boolean;
+    highlightedPassages?: string[];
   } | null>(null);
   const [override, setOverride] = useState<Clause | null>(null);
   const [issue, setIssue] = useState<ProcessingIssue | null>(null);
@@ -198,7 +200,7 @@ export function MatterReview({
       /* Sources remain accessible if recording the opening fails. */
     }
   };
-  const showEvidence = (id: string, quote?: string, wholeDocument = false) => {
+  const showEvidence: ShowEvidence = (id, quote, wholeDocument = false, highlightedPassages) => {
     const item = run.evidence.find((entry) => entry.id === id);
     if (!item) {
       setError("This citation could not be located in the run evidence.");
@@ -213,7 +215,7 @@ export function MatterReview({
       void recordEvidenceView(id, wholeDocument);
       return;
     }
-    setEvidence({ item, quote, wholeDocument });
+    setEvidence({ item, quote, wholeDocument, highlightedPassages });
     void recordEvidenceView(id, wholeDocument);
   };
   const showDocument = (id: string) => showEvidence(id, undefined, true);
@@ -747,10 +749,12 @@ export function MatterReview({
       )}
       {evidence && (
         <EvidenceViewer
+          key={evidence.item.id}
           run={run}
           evidence={evidence.item}
           quote={evidence.quote}
           wholeDocument={evidence.wholeDocument}
+          highlightedPassages={evidence.highlightedPassages}
           close={closeEvidence}
         />
       )}

@@ -4,24 +4,28 @@ import {
   citationNumber,
   sourceName,
   evidenceLocation,
+  isPdfEvidence,
   citationDocumentKey,
   sourceUrl,
 } from "./citations";
 import type { Evidence, RunDetail } from "./types";
 import { Dialog, ErrorBanner, Icon } from "./ui";
 import { MarkdownPassage } from "./MarkdownPassage";
+import { PdfPagePreview } from "./PdfPagePreview";
 
 export function EvidenceViewer({
   run,
   evidence,
   quote,
   wholeDocument = false,
+  highlightedPassages,
   close,
 }: {
   run: RunDetail;
   evidence: Evidence;
   quote?: string;
   wholeDocument?: boolean;
+  highlightedPassages?: string[];
   close: () => void;
 }) {
   const sourceRef = useRef<HTMLDivElement>(null);
@@ -30,10 +34,14 @@ export function EvidenceViewer({
   const filename = evidence.filename?.toLowerCase() ?? "";
   const image =
     evidence.kind === "image" || /\.(png|jpe?g|webp|tiff?|bmp)$/.test(filename);
-  const pdf = evidence.kind === "pdf" || filename.endsWith(".pdf");
-  const page = wholeDocument ? undefined : evidence.page;
+  const pdf = isPdfEvidence(evidence);
   const source = sourceUrl(run.id, evidence.source_id);
   const withOriginal = Boolean(evidence.filename && (image || pdf));
+  const [page, setPage] = useState(wholeDocument ? 1 : (evidence.page ?? 1));
+  const highlights =
+    !wholeDocument && page === evidence.page
+      ? (highlightedPassages ?? [evidence.id])
+      : [];
   // Keep every known locator, including multiple passages from one source ID.
   const documentParts = run.evidence.filter(
     (item) => citationDocumentKey(item) === citationDocumentKey(evidence),
@@ -55,7 +63,7 @@ export function EvidenceViewer({
     // Keep the original document context, then move to the actual cited field or quote.
     const source = sourceRef.current;
     const target =
-      source?.querySelector("mark, .source-highlight") ??
+      source?.querySelector("mark") ??
       source?.querySelector('[data-selected-source="true"]');
     target?.scrollIntoView({ block: "center" });
   }, [evidence.id, quote, wholeDocument]);
@@ -80,7 +88,7 @@ export function EvidenceViewer({
           {withOriginal && (
             <a
               className="button secondary"
-              href={`${source}${pdf && page ? `#page=${page}` : ""}`}
+              href={`${source}${pdf ? `#page=${page}` : ""}`}
               target={originalTarget}
             >
               <Icon name="external" size={13} />
@@ -95,21 +103,28 @@ export function EvidenceViewer({
       }
     >
       {withOriginal ? (
-        <div className="evidence-original">
+        <div
+          className={
+            pdf ? "evidence-original pdf-original" : "evidence-original"
+          }
+        >
           {image ? (
             imageUnavailable ? (
               <ErrorBanner message="The original image couldn’t be displayed. Use Open original to inspect the file." />
             ) : (
               <img
                 src={source}
-                alt={`${evidence.source_name}, ${evidence.locator}`}
+                alt={evidence.source_name}
                 onError={() => setImageUnavailable(true)}
               />
             )
           ) : (
-            <iframe
-              title={`Original ${evidence.source_name}`}
-              src={`${source}#page=${page ?? 1}&toolbar=0&navpanes=0&view=FitH`}
+            <PdfPagePreview
+              source={source}
+              filename={evidence.source_name}
+              page={page}
+              highlights={highlights}
+              onPageChange={setPage}
             />
           )}
         </div>
@@ -127,9 +142,6 @@ export function EvidenceViewer({
                 <section
                   key={part.id}
                   data-selected-source={selected || undefined}
-                  className={
-                    selected && !quote ? "source-highlight" : undefined
-                  }
                 >
                   <h3>{evidenceLocation(part, run)}</h3>
                   {markdown ? (

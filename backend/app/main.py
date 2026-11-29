@@ -9,7 +9,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from shutil import rmtree
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -24,6 +24,7 @@ from . import workflow
 from .pipeline import process_run, refresh_summary, summary_context
 from .model_client import ModelError
 from .policy import validate_assessment
+from .pdf_preview import PdfPageUnavailable, render_pdf_page
 from .skills.document_intelligence import resolve_run_source
 from .uploads import read_upload_form, save_uploads
 from .export import workbook
@@ -471,15 +472,17 @@ def create_app(settings: Settings | None = None):
             store.save(run)
             return workflow.detail(run,store)
 
-    @app.get('/api/runs/{run_id}/sources/{source_id}')
-    def source(run_id: str,source_id: str):
-        run=get(run_id)
+    def original_document_path(run: dict, source_id: str) -> Path:
         document=next((d for d in run['documents'] if d['id']==source_id),None)
         if not document:
             raise HTTPException(404,'Original document not found.')
         # A different missing attachment must not prevent inspecting this source.
         # Review completion still verifies the integrity of the entire pack.
-        path=frozen_source_path(run, document)
+        return frozen_source_path(run, document)
+
+    @app.get('/api/runs/{run_id}/sources/{source_id}')
+    def source(run_id: str,source_id: str):
+        path = original_document_path(get(run_id), source_id)
         media={'.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg',
                '.webp':'image/webp','.tif':'image/tiff','.tiff':'image/tiff','.bmp':'image/bmp',
                '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
@@ -488,6 +491,28 @@ def create_app(settings: Settings | None = None):
         return FileResponse(path,media_type=media[path.suffix.lower()],filename=path.name,
                             content_disposition_type='attachment' if path.suffix.lower()=='.docx' else 'inline',
                             headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'})
+
+    @app.get('/api/runs/{run_id}/sources/{source_id}/pages/{page_number}', response_class=Response)
+    def source_page(run_id: str, source_id: str, page_number: int,
+                    highlights: str = Query(default='', max_length=1600)):
+        run = get(run_id)
+        path = original_document_path(run, source_id)
+        if path.suffix.lower() != '.pdf':
+            raise HTTPException(415, 'Page previews are available for PDF documents.')
+        requested = set(highlights.split(',')) if highlights else set()
+        passages = [item for item in run['evidence']
+                    if item['id'] in requested and item['source_id'] == source_id and item.get('page') == page_number]
+        try:
+            image, page_count, boxes = render_pdf_page(path, page_number, passages)
+        except IndexError:
+            raise HTTPException(404, 'This page is outside the document.') from None
+        except PdfPageUnavailable:
+            raise HTTPException(422, 'This page could not be displayed. Use Open original to inspect the PDF.') from None
+        return Response(image, media_type='image/png', headers={
+            'X-PDF-Page-Count': str(page_count), 'X-PDF-Highlights': json.dumps(boxes),
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, no-store',
+        })
 
     @app.get('/api/runs/{run_id}/export.xlsx')
     def export(run_id: str,actor_id: str='counsel-demo'):

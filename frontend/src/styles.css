@@ -1144,11 +1144,40 @@ tbody tr:last-child td {
   height: auto;
   object-fit: contain;
 }
-.evidence-original iframe {
-  border: 0;
+.evidence-pdf {
   width: 100%;
-  height: clamp(270px, 65dvh, 760px);
-  background: var(--color-surface);
+}
+.pdf-original {
+  max-height: min(65dvh, 760px);
+  overflow: auto;
+}
+.evidence-pdf img {
+  display: block;
+  width: 100%;
+}
+.pdf-sheet {
+  position: relative;
+}
+.pdf-passage-highlight {
+  position: absolute;
+  background: var(--color-evidence-highlight);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.pdf-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-soft);
+}
+.pdf-loading {
+  padding: 16px;
 }
 .citation-help {
   font-size: var(--text-body);

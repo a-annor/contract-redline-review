@@ -73,6 +73,31 @@ def test_merchant_precedence_keeps_material_pages_and_secondary_policy(tmp_path)
     assert {'G6', 'PB-01', 'PB-02', 'PB-09', 'PB-10'} <= policy_catalog(selected)['rules'].keys()
 
 
+def test_long_pdf_selects_the_matching_paragraph_and_nearby_context(tmp_path, monkeypatch):
+    blocks = [
+        ('intro', 1, 'Agreement between the named parties.'),
+        ('date', 1, 'Effective from 1 January.'),
+        ('unrelated', 2, 'Administrative information. ' * 250),
+        ('heading', 2, 'Exit conditions'),
+        ('match', 2, 'Either party may end the agreement with one month’s notice.'),
+        ('condition', 2, 'This applies after the initial term.'),
+        ('other', 2, 'The data controller retains its obligations.'),
+        ('signature', 3, 'Signed on behalf of the named parties.'),
+    ]
+    context = contract_context(Amendment(
+        id='amendment', clause_ref='17.1', evidence_ids=['markup-change'],
+        original_text='Termination is subject to a notice period.', proposed_text='Give thirty days’ notice.',
+    ), [source(key, 'prior', 'pdf_scanned', f'page {page}', text, page=page) for key, page, text in blocks])
+    monkeypatch.setattr(retrieve_evidence, 'similarity_scores', lambda queries, passages, state: [
+        {key: float(key == 'match') for key in passages} for _ in queries
+    ])
+
+    selected, _ = retrieve_evidence.select_evidence(context, tmp_path)
+    passages = [item for item in selected if item['source_id'] == 'prior']
+    assert [item['id'] for item in passages] == ['intro', 'date', 'heading', 'match', 'condition', 'signature']
+    assert next(item for item in passages if item['id'] == 'match')['locator'] == 'page 2'
+
+
 def test_batch_groups_keep_definition_dependencies_and_shared_policy_positions():
     definition = Amendment(id='definition', clause_ref='1.5', original_text='“Losses” means Chargebacks and Fines.',
                            proposed_text='“Losses” means charges other than those under clause 6.')

@@ -46,11 +46,14 @@ def _flatten(value: dict[str, Any], prefix: str = ""):
 
 def _evidence(source_id: str, name: str, locator: str, text: str, kind: str,
               digest: str, *, filename: str | None = None, page: int | None = None,
-              method: str = "native") -> Evidence:
+              method: str = "native", pdf_box: dict | None = None) -> Evidence:
+    origin = pdf_box.get("coord_origin") if pdf_box else None
+    bounds = [pdf_box[key] for key in ("l", "t", "r", "b")] if origin in {"TOPLEFT", "BOTTOMLEFT"} else None
     return Evidence(
         id=_id("e", source_id, digest, locator, text), source_id=source_id,
         source_name=name, locator=locator, text=text, kind=kind,
         source_hash=digest, filename=filename, page=page, extraction_method=method,
+        bbox=bounds, bbox_origin=origin if bounds is not None else None,
     )
 
 
@@ -210,7 +213,8 @@ def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path,
                     tracker = tracker_by_clause.get(clause, [])
                     discrepancies = []
                     if not tracker:
-                        discrepancies.append("Actual DOCX amendment is absent from the transcribed tracker.")
+                        if tracker_by_clause:
+                            discrepancies.append("Actual DOCX amendment is absent from the transcribed tracker.")
                     elif len(tracker) == 1:
                         if _normalise(tracker[0].original_text) != _normalise(originals):
                             discrepancies.append("Tracker original wording differs from authoritative DOCX wording.")
@@ -248,11 +252,16 @@ def extract_matter(matter: MatterInput, input_root: Path, cache_dir: Path,
                         output.issues.append(_issue(document.document_id,
                             f"No readable text extracted from page {page['page']}; inspect the original source."))
                         continue
-                    output.evidence.append(_evidence(
-                        document.document_id, path.name, f"page {page['page']}", page["text"],
-                        document.type, digest, filename=document.filename, page=page["page"],
-                        method=parsed["method"],
-                    ))
+                    passages = []
+                    if document.type != "image":
+                        # Docling supplies paragraph, list and table blocks in reading order.
+                        passages = [item for item in page.get("items", []) if item["text"].strip()]
+                    for passage in passages or [{"text": page["text"]}]:
+                        output.evidence.append(_evidence(
+                            document.document_id, path.name, f"page {page['page']}", passage["text"],
+                            document.type, digest, filename=document.filename, page=page["page"],
+                            method=parsed["method"], pdf_box=passage.get("bbox"),
+                        ))
                 if parsed["status"] != "success":
                     output.issues.append(_issue(document.document_id,
                         "Document extraction was incomplete; inspect the original source before relying on it."))

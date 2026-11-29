@@ -103,6 +103,11 @@ def effective_volume(matter: dict, output: AssessmentOutput, evidence: dict | No
             if normalise(citation.quote) not in normalise(source['text']):
                 continue
             source_amounts.update(_committed_volumes(source['text']))
+            # PDF citations address a paragraph but conflicting amounts on that page still matter.
+            if source['kind'] in {'pdf', 'pdf_scanned'} and source.get('page') is not None:
+                for item in evidence.values():
+                    if item['source_id'] == source['source_id'] and item.get('page') == source['page']:
+                        source_amounts.update(_committed_volumes(item['text']))
             quoted_amounts.update(_committed_volumes(citation.quote))
         # Conflicting commitments need resolution, even if one supports eligibility.
         if amount is not None and source_amounts == quoted_amounts == {amount}:
@@ -110,7 +115,7 @@ def effective_volume(matter: dict, output: AssessmentOutput, evidence: dict | No
     return None
 
 
-def validate_assessment(output: AssessmentOutput, run: dict) -> list[str]:
+def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence: list[dict] | None = None) -> list[str]:
     errors = []
     evidence = {e['id']: e for e in run['evidence']}
     amendments = {a['id']: a for a in run['amendments']}
@@ -119,7 +124,8 @@ def validate_assessment(output: AssessmentOutput, run: dict) -> list[str]:
         errors.append('Return exactly one assessment per actual amendment, including tracker discrepancies.')
     catalog = policy_catalog(run['evidence'])
     roles = catalog['roles']
-    volume = effective_volume(run['matter'], output, evidence)
+    volume_evidence = evidence if source_evidence is None else {e['id']: e for e in source_evidence}
+    volume = effective_volume(run['matter'], output, volume_evidence)
     tier_value = run['matter']['merchant'].get('risk_tier')
     tier = int(tier_value) if str(tier_value) in {'1', '2', '3'} else None
     all_citations = list(output.cover_note_citations)

@@ -57,8 +57,7 @@
   white-space: pre-wrap;
 }
 
-.evidence-source.source-highlight,
-.record-fields .source-highlight {
+.record-fields section[data-selected-source="true"]:not(:has(mark)) {
   background: var(--color-highlight);
   border-radius: 4px;
   scroll-margin-block: 24px;

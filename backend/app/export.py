@@ -46,8 +46,10 @@ def _citation_parts(source, matter):
         clause = re.search(r'\bclause\s+([^,]+)', location, re.I)
         if clause:
             return title, f'Clause {clause[1]}'
+    if kind == 'image':
+        return title, ''
     if source.get('page'):
-        return title, f"{'Image' if kind == 'image' else 'Page'} {source['page']}"
+        return title, f"Page {source['page']}"
     if kind == 'docx' and re.fullmatch(r'paragraph \d+', location, re.I):
         return title, 'Document body'
     return title, location

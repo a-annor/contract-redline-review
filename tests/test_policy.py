@@ -230,6 +230,16 @@ def test_ambiguous_or_unlabelled_commitment_evidence_remains_unknown(text, quote
     assert effective_volume(run['matter'], output, {e['id']: e for e in run['evidence']}) is None
 
 
+def test_uncited_pdf_paragraph_on_the_same_page_can_disqualify_a_commitment():
+    run, output = committed_volume_scenario('Committed Annual Volume EUR850,000,000.', '850000000')
+    run['evidence'][-1].update(source_id='pdf-order-form', page=1)
+    uncited = {'id': 'conflict', 'source_id': 'pdf-order-form', 'kind': 'pdf', 'page': 1,
+               'text': 'Committed Annual Volume EUR85,000,000.'}
+
+    errors = validate_assessment(output, run, source_evidence=[*run['evidence'], uncited])
+    assert any('authoritative volume' in error for error in errors)
+
+
 def test_supplied_cover_note_requires_assessment_and_its_own_citation():
     run, output = scenario()
     run['matter']['cover_note'] = 'Only drafting clarifications.'

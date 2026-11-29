@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { Assessment, Evidence, RunDetail } from "./types";
+import type { Assessment, Clause, Evidence, RunDetail } from "./types";
 import { InlineCitations } from "./ClauseEvidence";
 import { citationLabel, inlineCitationLabel, policyPassage } from "./citations";
 import { Pill, roleNames } from "./ui";
@@ -11,28 +11,52 @@ const clauseMentions = new RegExp(
 );
 const clauseNumbers = new RegExp(`(${clauseNumber})`, "gi");
 
-function relatedClausePassage(sources: Evidence[], clause: string) {
-  return sources.find(
-    (source) =>
-      (source.kind === "baseline" &&
-        source.text
-          .split("\n")
-          .some((line) => line.trimStart().startsWith(`**${clause}**`))) ||
-      (source.kind === "docx" &&
-        source.locator
-          .toLowerCase()
-          .startsWith(`clause ${clause.toLowerCase()},`)),
+export function hasClauseOverride({
+  assessment,
+  original_assessment: original,
+}: Clause) {
+  return Boolean(
+    original &&
+      (assessment.recommendation !== original.recommendation ||
+        assessment.rationale !== original.rationale ||
+        (assessment.counter_language ?? "") !==
+          (original.counter_language ?? "") ||
+        assessment.approval_roles.length !== original.approval_roles.length ||
+        assessment.approval_roles.some(
+          (role) => !original.approval_roles.includes(role),
+        )),
   );
+}
+
+function relatedClausePassage(sources: Evidence[], clause: string) {
+  for (const source of sources) {
+    if (source.kind === "baseline") {
+      const quote = source.text
+        .split("\n")
+        .find((line) => line.trimStart().startsWith(`**${clause}**`));
+      if (quote) return { source, quote };
+    }
+    if (
+      source.kind === "docx" &&
+      source.locator
+        .toLowerCase()
+        .startsWith(`clause ${clause.toLowerCase()},`)
+    ) {
+      return { source, quote: undefined };
+    }
+  }
 }
 
 export function ClauseAssessment({
   result,
   draft = false,
+  heading,
   run,
   showEvidence,
 }: {
   result?: Assessment;
   draft?: boolean;
+  heading?: string | null;
   run: RunDetail;
   showEvidence: (id: string, quote?: string) => void;
 }) {
@@ -98,19 +122,23 @@ export function ClauseAssessment({
       i % 2 === 0
         ? part
         : part.split(clauseNumbers).map((text, index) => {
-            const source = relatedSources.get(text);
-            if (!source) return text;
+            const passage = relatedSources.get(text);
+            if (!passage) return text;
+            const { source, quote } = passage;
             linkedInReasoning.add(source.id);
             return (
-              <Fragment key={index}>{sourceLink(text, source, text)}</Fragment>
+              <Fragment key={index}>{sourceLink(text, source, quote)}</Fragment>
             );
           }),
     );
   return (
     <div className="panel assessment-card">
-      <h3 className="card-heading clause-assessment-heading">
-        {draft && result ? "AI assessment draft" : "AI assessment"}
-      </h3>
+      {heading !== null && (
+        <h3 className="card-heading clause-assessment-heading">
+          {heading ??
+            (draft && result ? "AI assessment draft" : "AI assessment")}
+        </h3>
+      )}
       {!result ? (
         <div className="assessment-row">
           <span className="assessment-row-label">Reasoning</span>
@@ -202,11 +230,14 @@ export function ClauseAssessment({
             <div className="assessment-row">
               <span className="assessment-row-label">Related clauses</span>
               <div className="assessment-row-value assessment-reference-links">
-                {result.dependent_clauses.map((clause) => (
-                  <span key={clause}>
-                    {sourceLink(clause, relatedSources.get(clause), clause)}
-                  </span>
-                ))}
+                {result.dependent_clauses.map((clause) => {
+                  const passage = relatedSources.get(clause);
+                  return (
+                    <span key={clause}>
+                      {sourceLink(clause, passage?.source, passage?.quote)}
+                    </span>
+                  );
+                })}
               </div>
             </div>
           )}

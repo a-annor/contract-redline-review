@@ -181,15 +181,27 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
             documents[item['source_id']].append(item)
 
     long_sources = []
+    nearby = {}
     for items in documents.values():
         # Imported terms need a whole-document conflict check, including annexes.
         if imported_terms or sum(len(item['text']) for item in items) <= SHORT_SOURCE_CHARS:
             selected.update(item['id'] for item in items)
         else:
-            # Keep the opening and closing evidence for parties, dates and signatures.
+            # Keep opening and closing pages for parties, dates and signatures.
             items.sort(key=lambda item: (item['page'] or 0, item['locator']))
-            selected.update((items[0]['id'], items[-1]['id']))
-            long_sources.append(items[1:-1])
+            first_page, last_page = items[0]['page'], items[-1]['page']
+            anchors = {items[0]['id'], items[-1]['id']}
+            if first_page and last_page and first_page != last_page:
+                anchors.update(item['id'] for item in items if item['page'] in {first_page, last_page})
+            selected.update(anchors)
+            long_sources.append([item for item in items if item['id'] not in anchors])
+            # Adjacent blocks can contain the heading or a qualification to the matched paragraph.
+            for index, item in enumerate(items):
+                if item['kind'] in {'pdf', 'pdf_scanned'} and item['page']:
+                    nearby[item['id']] = [
+                        sibling['id'] for sibling in items[max(0, index - 1):index + 2]
+                        if sibling['page'] == item['page']
+                    ]
 
     passages = {item['id']: f"{item['locator']}\n{item['text']}" for item in optional}
     passages.update({item['id']: f"{item['locator']}\n{item['text']}" for group in long_sources for item in group})
@@ -207,9 +219,10 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
                 continue
             lexical = max(ids, key=lambda eid: (score(eid), eid))
             if score(lexical) > 0:
-                selected.add(lexical)
+                selected.update(nearby.get(lexical, [lexical]))
             if vectors:
-                selected.add(max(ids, key=lambda eid: (vectors[index].get(eid, -1), eid)))
+                semantic = max(ids, key=lambda eid: (vectors[index].get(eid, -1), eid))
+                selected.update(nearby.get(semantic, [semantic]))
     return [item for item in evidence if item['id'] in selected], MODEL_MODE if vectors else 'references and keywords'
 
 

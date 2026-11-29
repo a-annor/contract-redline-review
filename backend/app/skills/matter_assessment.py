@@ -272,7 +272,8 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
         if inputs.matter.cover_note.strip() and not output.cover_note_findings:
             errors.append('Return the cover-note assessment as findings, with a citation on each finding.')
         resolve_scoped_fallbacks(output, context, evidence)
-        errors.extend(validate_assessment(output, {**context, 'evidence': evidence}))
+        errors.extend(validate_assessment(output, {**context, 'evidence': evidence},
+                                          source_evidence=context['evidence']))
     except ValidationError as exc:
         errors = [f"Output schema: {error['loc']}: {error['type']}" for error in exc.errors()]
     except model_client.ModelError as exc:
