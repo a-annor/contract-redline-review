@@ -1,82 +1,113 @@
-# Legal Technical Challenge: Dataset
+# Verity
 
-This pack contains everything referenced in the challenge brief. All companies, people, email addresses, terms and documents are **fictional**. The acquirer in this dataset is **Halden Payments**, a fictional payments company with three contracting entities:
+Intelligent contract review and negotiation support.
 
-- Halden Payments UK Ltd
-- Halden Payments Europe B.V.
-- Halden Payments US, Inc.
+A local, evidence-led review tool for commercial counsel. It reads actual Word amendments and supporting documents, proposes a playbook assessment, and helps a user inspect sources, record decisions and escalate exceptions. The supplied companies and documents are fictional.
 
-Treat **4 November 2026** as "today" for any date reasoning (for example, whether an agreement is still in force).
+The application uses one controlled workflow with three skills: **document intelligence**, **matter assessment** and **Sales summary**. User review, escalation authority and export gates are enforced by application code.
 
-## Contents
+**Validation status:** extraction and workflow checks pass. Live assessment accuracy has not yet been evaluated; the selected endpoint was unavailable.
 
-```
-matters.json        8 negotiation matters (schema below)
-msa_standard.md     Halden Standard Terms v7.2, the unmodified baseline every markup is made against
-playbook.md         Negotiation positions for 15 clause areas, general rules G1–G9, approval matrix
-data/               20 supporting files referenced by the matters
-README.md           This file
-```
+## Run locally
 
-## matters.json schema
+Requirements: **Python 3.11+**, **Node.js 24 LTS** with npm, and internet access for dependencies, public extraction-model downloads and live AI review. Vite also supports Node 20.19+ or 22.12+.
 
-A JSON array. Each element is one matter:
-
-```jsonc
-{
-  "matter_id": "M-002",
-  "received_date": "2026-10-30",            // date the merchant's markup arrived
-  "merchant": {
-    "legal_name": "Velora Travel Group B.V.",
-    "group": "Velora Travel Group B.V.",      // ultimate parent / group; relevant to playbook rule G4
-    "segment": "Travel",
-    "mcc": "4722",                           // merchant category code
-    "mcc_description": "Travel agencies and tour operators",
-    "region": "EU",                          // UK | EU | US
-    "risk_tier": 2                           // 1 = lowest risk, 3 = highest
-  },
-  "deal": {
-    "halden_entity": "Halden Payments Europe B.V.",
-    "estimated_annual_volume_eur": 340000000, // Sales estimate; see the playbook's Volume rule
-    "estimated_annual_fees_eur": 910000,
-    "deal_stage": "Contract negotiation",
-    "target_signature_date": "2026-11-27",
-    "account_executive": "Tom Ellery",
-    "order_form_status": "Not yet issued",    // if an Order Form exists, it is in documents[]
-    "msa_version": "7.2"
-  },
-  "merchant_counsel": { "firm": "...", "name": "..." },
-  "cover_note": "...",                       // merchant counsel's own summary of their changes
-  "redlines": [
-    {
-      "redline_id": "M-002-R1",
-      "clause_ref": "1.5",                   // matches clause numbering in msa_standard.md
-      "clause_title": "Definitions",
-      "original_text": "...",                // clause text as in the Standard Terms
-      "proposed_text": "..."                 // clause text as the merchant proposes it
-    }
-  ],
-  "documents": [
-    {
-      "document_id": "D-002-01",
-      "filename": "data/M-002_Velora_MSA_markup.docx",
-      "type": "docx",                        // docx | pdf | pdf_scanned | image
-      "description": "..."                   // Sales Ops' description at upload; may be incomplete
-    }
-  ]
-}
+```bash
+./scripts/setup.sh --warm-models
+# Add your selected provider key to .env using your editor.
+./scripts/start.sh
 ```
 
-## Things to know about the data
+Open [the review app](http://127.0.0.1:5173). API documentation is at [localhost:8000/docs](http://127.0.0.1:8000/docs). Press Ctrl+C in the terminal to stop both services.
 
-- **The `redlines` array was transcribed by hand.** Sales Ops copy each change from the merchant's markup into the tracker. Where a tracked-changes DOCX is provided, **the DOCX is the authoritative record of what the merchant changed**, and the tracker may not match it.
-- **Cover notes are written by the merchant's lawyers.** They are advocacy, not a neutral summary.
-- **Document types:**
-  - `docx`: a full copy of the Standard Terms with the merchant's changes as Word tracked changes (`w:ins` / `w:del`), attributed to the merchant's counsel.
-  - `pdf`: a text PDF with an extractable text layer.
-  - `pdf_scanned`: an image-only PDF with no text layer. You will need OCR or a vision model.
-  - `image`: a PNG screenshot of an email, chat message or web portal.
-- **Not every document is relevant.** Some are supplied for context and do not change the analysis. Some change it significantly.
-- One matter has no supporting documents.
-- **Amounts are in EUR.** Volume thresholds in the playbook are in EUR.
-- **Clause numbering** is identical across `msa_standard.md`, the `redlines` and the DOCX markups. Governing law in clause 20.1 is filled in per contracting entity, as shown in the table in `msa_standard.md`.
+Setup creates a project-local `.venv`, installs pinned direct Python dependencies and the locked frontend dependencies, and creates `.env` only if it is absent. It never prints or overwrites existing credentials. To choose a specific Python interpreter:
+
+```bash
+REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
+```
+
+`--warm-models` prepares the Docling PDF/image pipelines and verifies sample extraction. It downloads public layout/OCR models and reports the warm-up time separately from dependency setup. Without the flag, models download during the first extraction. Models, evidence caches and SQLite state live under ignored `var/`; initial setup depends on network and machine speed. A credential-free fresh source snapshot completed setup in **191.96 seconds (3 minutes 12 seconds)** on Python 3.11.11 / Node 24.22.3, including fresh dependency and extraction-model downloads. This measured a source snapshot rather than a git clone; see [evaluation](docs/evaluation.md) for the evidence and limits.
+
+### Model configuration
+
+The configured starting endpoint is OpenRouter's `openai/gpt-oss-120b:free`. It returned HTTP 404 during a synthetic-data availability check. Live evaluation is paused. An available endpoint must be explicitly selected before live review resumes; no replacement has been chosen. The configuration shape is:
+
+```dotenv
+MODEL_PROVIDER=openrouter
+OPENROUTER_API_KEY=your_key_here
+LLM_MODEL=openai/gpt-oss-120b:free
+```
+
+The backend requires an explicitly `:free` OpenRouter model and requests zero-priced providers with automatic fallback disabled. Availability and quota are provider-dependent. A missing key, exhausted quota or failed model call produces an explicit run status; it does not produce a fabricated review. Credentials stay in `.env` or the backend environment, never a `VITE_` variable.
+
+Google is a manual alternative, not an automatic fallback:
+
+```dotenv
+MODEL_PROVIDER=google
+GEMINI_API_KEY=your_key_here
+LLM_MODEL=gemini-4-hydrogen
+```
+
+Verify model access, current pricing/data terms and quotas before using that alternative. Assessment and summary use separate supported reasoning settings (`ASSESSMENT_REASONING=high`, `SUMMARY_REASONING=low` by default). Model calls and provider-specific request details are kept in one module so models can be evaluated without rewriting the workflow. See [.env.example](.env.example).
+
+The supplied exercise uses **4 November 2026** for contractual date reasoning. `CURRENT_DATE` defaults to that assessment date, rather than the computer's current date.
+
+## Review a matter
+
+1. Select **New run**, search the supplied deal registry, choose a deal and enter a run title. Inspect the populated deal details, redlines, cover note and documents.
+2. Start review. Home displays actual processing progress. A completed AI run means ready for user review, not ready to sign.
+3. Open the review. Start with material findings and the recommended next step. Inspect each clause's original/proposed text, assessment, conditions and citations.
+4. Open required sources and explicitly confirm clause assessments. Overrides require a reason and preserve the AI proposal. Each unchanged source document counts once per person across sections; citations still open at the relevant passage.
+5. Complete user review to download Excel or submit exceptions to the named roles. Excel labels pending sign-offs; it does not imply they have been granted.
+6. Use the simulated General Counsel identity to accept, decline or return its assigned terms. Other playbook roles are simulated through the API; the login screen offers Commercial Counsel and General Counsel. Decisions apply to that version; relevant changes invalidate review/sign-off state. The timeline records user and automated actions.
+
+Original files remain accessible throughout. Scanned evidence is labelled OCR-derived and should be checked against the original image. Missing material evidence prevents clearance even when its absence has been acknowledged.
+
+This is a localhost prototype with **simulated identities**, not employee authentication or production access control. There are no automatic outbound emails or merchant communications.
+
+## Use other similar files
+
+The demo is an input loader, not an answer lookup. The same engine accepts a JSON manifest for another matter under the configured MSA/playbook. The manifest uses the single-matter shape documented in [dataset conventions](docs/dataset.md); document filenames are relative to `--input-root`.
+
+```bash
+.venv/bin/python -m backend.app.cli extract \
+  --manifest /path/to/matter.json \
+  --input-root /path/to/source-directory \
+  --output var/extracted-matter.json
+
+.venv/bin/python -m backend.app.cli review \
+  --manifest /path/to/matter.json \
+  --input-root /path/to/source-directory \
+  --output var/review-result.json \
+  --title "New merchant review"
+```
+
+`extract` needs no model key. `review` uses the configured provider. Use `--matter-id` to select a record from an array manifest; `--current-date`, `--baseline`, `--playbook` and `--state-dir` configure the assessment context and local storage. Unknown or unavailable evidence is reported explicitly.
+
+A document may specify `"role": "markup"` or `"role": "supporting"`. Designate historical Word documents as supporting so their revisions do not replace current amendments. For compatibility with the supplied pack, a DOCX without an explicit role is treated as current markup when it contains tracked changes. Multiple conflicting markup versions require review. Unsupported Word revision structures are flagged rather than silently flattened.
+
+The supported scope is new similarly structured matters under this contract policy. Unrelated contracts/playbooks need their policy checks and escalation routes reviewed; changing source paths alone does not establish equivalent legal coverage.
+
+## Verify and understand the code
+
+```bash
+.venv/bin/python -m pytest -q
+npm --prefix frontend run build
+```
+
+The default test suite uses synthetic fixtures and mocked model responses; it does not call a live generative model. Unit and regression tests check software behavior. The separate evaluation harness compares model reviews with project-authored source-based expectations; no valid live assessment has been scored yet.
+
+- [Code map](docs/code-map.md): follow one run from input to export.
+- [Evaluation and limitations](docs/evaluation.md): expected findings, observed results and coverage boundaries.
+- [Future state](docs/discovery/future-state.md) and [design decisions](docs/decisions.md): intended workflow and rationale.
+- [Original dataset README](docs/dataset.md): preserved source conventions and schema.
+
+Generated state and models are under `var/`. Preserve that directory to retain review history across restarts. Private preparation files and credentials are excluded from version control and are not needed to run the project.
+
+## Current limits
+
+The tool proposes assessments for human review; source validity does not by itself prove semantic support. OCR may misread wording or numbers. Unknown revision formats, unreadable evidence and provider failures remain visible instead of becoming automatic acceptance. The eight synthetic matters support a prototype evaluation, not general legal accuracy or measured business savings.
+
+Production authentication, external integrations, general upload UI, deployment, revised agreement generation and an additional local decision model are outside v1. See the evaluation report for executed results rather than treating planned functionality as demonstrated performance.
+
+The merchant search selects a deal from the eight supplied matter records, used as a mock deal registry. `data/input-buckets.json` labels each supplied file as redlines, deal details, cover note, supporting or other; file format remains a separate field. These are input-organisation labels, not expected assessment answers. `Other` is a document bucket. Upload integration is deferred.

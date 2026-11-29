@@ -1,6 +1,7 @@
 /thinking/
 /task/
 /AGENTS.md
+/docs/walkthrough.md
 /.env
 /.env.*
 !/.env.example
