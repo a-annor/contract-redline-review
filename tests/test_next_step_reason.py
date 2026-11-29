@@ -52,5 +52,5 @@ def test_justification_is_in_detail_and_portable_workbook(tmp_path):
     finish_review(run)
     current = detail(run, store)
     book = load_workbook(BytesIO(workbook(deepcopy(current))))
-    rows = dict(list(book['Matter'].values)[1:])
-    assert rows['Next step justification'] == current['next_step_reason']
+    rows = dict(row[:2] for row in book['Overview'].values)
+    assert rows['Next step reason'] == current['next_step_reason']
