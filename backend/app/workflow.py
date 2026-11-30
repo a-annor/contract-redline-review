@@ -447,9 +447,9 @@ def decide_escalation(run, submission_id, request):
         for condition in clause.get('assessment', {}).get('conditions', [])
         for evidence_id in condition['evidence_ids']
     )
-    covered = document_coverage(run, ACTORS)['role_document_covered_evidence_ids'].get(request.actor_id, [])
-    if not required.issubset(covered):
-        raise WorkflowError('Open the submitted documents before recording an escalation decision.')
+    available = {evidence['id'] for evidence in run['evidence']}
+    if not required.issubset(available):
+        raise WorkflowError('Some submitted evidence is unavailable.')
     clause['decisions'][identity['role']] = {'decision': request.decision, 'reason': request.reason,
                                           'actor_id': request.actor_id, 'at': now()}
     run['summary']['stale'] = True

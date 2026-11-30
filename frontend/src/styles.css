@@ -200,6 +200,9 @@ svg {
   min-height: 32px;
   padding: 7px 11px;
 }
+.button.decision-button {
+  font-size: var(--text-md);
+}
 .button-row {
   display: flex;
   gap: 8px;

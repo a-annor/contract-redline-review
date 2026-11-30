@@ -220,7 +220,7 @@ def test_identified_hard_line_cannot_be_waived_through_override(tmp_path):
                 recommendation=action,rationale='Please waive this.',approval_roles=['GC']))
 
 
-def test_joint_escalation_requires_each_named_role_and_evidence_review(tmp_path):
+def test_joint_escalation_requires_each_named_role_without_document_openings(tmp_path):
     run = ready_run(Store(tmp_path / 'reviews.sqlite3'),action='escalate',classification='within_fallback',
                     roles=['CR','FIN'],policy_ref='PB-06',fallback_id='PB-06-B')
     with pytest.raises(WorkflowError,match='Complete'):
@@ -229,12 +229,8 @@ def test_joint_escalation_requires_each_named_role_and_evidence_review(tmp_path)
     submission = submit_escalation(run,'counsel-demo')
     assert next_step(run) == 'escalate'
     req = EscalationDecision(amendment_id='new-amendment',actor_id='cr-demo',decision='approve',reason='Approved these exact terms.')
-    with pytest.raises(WorkflowError,match='Open the submitted documents'):
-        decide_escalation(run,submission['id'],req)
-    open_submission_evidence(run,'cr-demo')
     decide_escalation(run,submission['id'],req)
     assert next_step(run) == 'escalate'
-    open_submission_evidence(run,'fin-demo')
     req.actor_id='fin-demo'
     decide_escalation(run,submission['id'],req)
     assert next_step(run) == 'ready_to_sign'

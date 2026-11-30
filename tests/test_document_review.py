@@ -203,16 +203,17 @@ def test_api_document_reuse_preserves_actual_view_audits_and_independent_confirm
     submitted = response.json()['escalations'][-1]
     assert {c['amendment_id']: c['counsel_comment'] for c in submitted['clauses']} == comments
     assert submitted['review_decision'] == completed.json()['review_decision']
-    # A different passage from the same Word source covers the submitted passage;
-    # GC still has to open both required documents under their own identity.
-    for evidence_id in ['second-passage',policy['id']]:
-        assert client.post(f'/api/runs/{run["id"]}/evidence/{evidence_id}/view',
-                           json=request_body(run,actor_id='gc-demo')).status_code == 200
+    # The assigned reviewer can decide without first opening the cited sources.
     decided = client.post(f'/api/runs/{run["id"]}/escalations/{submitted["id"]}/decisions',json={
         'actor_id':'gc-demo','amendment_id':'new-amendment','decision':'approve',
-        'reason':'Reviewed the submitted documents.'})
+        'reason':'The submitted terms are acceptable.'})
     assert decided.status_code == 200
-    assert 'fixture-source' not in decided.json()['role_evidence_views']['gc-demo']
+    assert not decided.json()['role_evidence_views'].get('gc-demo')
+    # Optional evidence inspection still records the actual passage opened.
+    opened = client.post(f'/api/runs/{run["id"]}/evidence/second-passage/view',
+                         json=request_body(run,actor_id='gc-demo'))
+    assert opened.status_code == 200
+    assert opened.json()['role_evidence_views']['gc-demo'] == ['second-passage']
     # Additional actual passage clicks do not create another document-open event.
     client.post(f'/api/runs/{run["id"]}/evidence/second-passage/view',json=request_body(run))
     client.post(f'/api/runs/{run["id"]}/evidence/second-passage/view',json=request_body(run))
@@ -241,7 +242,7 @@ def test_missing_submitted_evidence_blocks_a_decision_despite_other_opened_docum
             'description':'Missing supporting source','met':None,'evidence_ids':['unavailable'],
         })
     open_required_documents(run,'gc-demo')
-    with pytest.raises(WorkflowError,match='submitted documents'):
+    with pytest.raises(WorkflowError,match='submitted evidence is unavailable'):
         decide_escalation(run,submission['id'],EscalationDecision(
             amendment_id='new-amendment',actor_id='gc-demo',decision='approve',reason='Attempted approval.'))
     assert not submission['clauses'][0]['decisions']

@@ -135,10 +135,8 @@ export function Escalations({
               !clause.decisions[actor.role] &&
               actor.id !== submission.submitted_by;
             const canDecide = assigned && !run.archived;
-            const evidenceOpened = requiredEvidenceIds.every(
-              (id) =>
-                documentCoveredEvidenceIds.includes(id) &&
-                run.evidence.some((source) => source.id === id),
+            const missingEvidence = requiredEvidenceIds.some(
+              (id) => !run.evidence.some((source) => source.id === id),
             );
             const evidenceHintId = `escalation-evidence-${submission.id}-${clause.amendment_id}`;
             return (
@@ -205,18 +203,17 @@ export function Escalations({
                 )}
                 {canDecide && (
                   <div className="escalation-decision-action">
-                    {!evidenceOpened && (
+                    {missingEvidence && (
                       <p className="source-note" id={evidenceHintId}>
-                        Open the required documents before recording your
-                        decision.
+                        Some submitted evidence is unavailable.
                       </p>
                     )}
                     <button
-                      className="button secondary small"
+                      className="button secondary decision-button"
                       type="button"
-                      disabled={busy || !evidenceOpened}
+                      disabled={busy || missingEvidence}
                       aria-describedby={
-                        evidenceOpened ? undefined : evidenceHintId
+                        missingEvidence ? evidenceHintId : undefined
                       }
                       onClick={() =>
                         setDecision({ submissionId: submission.id, clause })

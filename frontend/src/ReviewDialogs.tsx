@@ -334,7 +334,7 @@ export function DecisionDialog({
             Cancel
           </button>
           <button
-            className="button primary"
+            className="button primary decision-button"
             disabled={busy || !reason.trim()}
             onClick={() => {
               void save({ decision, reason: reason.trim() }).catch((e: Error) =>
