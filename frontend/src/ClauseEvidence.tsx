@@ -3,24 +3,22 @@ import {
   citationLabel,
   citationNumber,
   evidenceLocation,
-  inlineCitationLabel,
   isPdfEvidence,
   sourceName,
 } from "./citations";
 import type { ShowEvidence } from "./citations";
 import type { Amendment, Assessment, Evidence, RunDetail } from "./types";
 import { Icon } from "./ui";
+import "./citations.css";
 
 export function InlineCitations({
   run,
   citations,
   showEvidence,
-  showSourceNames = false,
 }: {
   run: RunDetail;
   citations: { evidence_id: string; quote?: string }[];
   showEvidence: ShowEvidence;
-  showSourceNames?: boolean;
 }) {
   const sources = new Map<
     string,
@@ -60,9 +58,7 @@ export function InlineCitations({
         )
       }
     >
-      {showSourceNames
-        ? citationLabel(run, evidence.id)
-        : inlineCitationLabel(run, evidence)}
+      {citationLabel(run, evidence.id)}
     </button>
   ));
 }

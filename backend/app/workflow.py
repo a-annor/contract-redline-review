@@ -77,6 +77,10 @@ def required_evidence(clause):
     assessment = clause['assessment']
     ids = set(clause['amendment']['evidence_ids'])
     ids.update(c['evidence_id'] for c in assessment['citations'])
+    ids.update(c['evidence_id'] for c in assessment.get('rationale_citations') or [])
+    for finding in assessment.get('cross_document_flags', []) + assessment.get('uncertainty', []):
+        if isinstance(finding, dict):
+            ids.update(c['evidence_id'] for c in finding['citations'])
     ids.update(i for c in assessment['conditions'] for i in c['evidence_ids'])
     return sorted(ids)
 
@@ -371,7 +375,7 @@ def override_clause(run, amendment_id, update):
         if old['recommendation'] == 'escalate' and 'counter_language' not in update.model_fields_set:
             wording = old['counter_language']
     candidate = {**new, 'recommendation': update.recommendation, 'rationale': update.rationale.strip(),
-                 'counter_language': wording, 'approval_roles': roles}
+                 'rationale_citations': [], 'counter_language': wording, 'approval_roles': roles}
     # Overrides share the same source/authority checks as model proposals.
     from .models import AssessmentOutput
     from .policy import validate_assessment

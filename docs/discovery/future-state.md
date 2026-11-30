@@ -185,6 +185,11 @@ The escalation matrix and clause-specific routes are in the [playbook](../../pla
 | Escalation packet | Exact proposed terms, counsel’s reason, named roles, citations and submitted version. Pending and recorded decisions remain visible. |
 | Run history | User and automated events with actor, action, timestamp, reason where relevant and affected version. |
 
+Each cross-document finding carries its own citations, displayed beside the finding with the document name and page or section. Uncertainty identifies the missing information and cites available context where possible. Related-clause links resolve against the extracted agreement, including whole sections and schedules; missing sources remain explicit.
+Reasoning has its own source references. The full clause evidence list combines those with finding, condition, amendment and policy sources for review controls and the Evidence section.
+
+The cover-note assessment summarises all material claims in up to four short, cited paragraphs. Detailed clause reasoning and individual conflicts remain in the amendment assessments.
+
 Original sources remain accessible before review completion. The completion gate applies to escalation submission. Approval resolves the submitted exception. Counsel must resolve any remaining blockers before signing. External communication remains a user action.
 
 ## 6. Proposed technical stack

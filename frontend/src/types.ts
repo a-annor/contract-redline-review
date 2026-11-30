@@ -124,6 +124,10 @@ export interface Condition {
   met: boolean | null;
   evidence_ids: string[];
 }
+export interface CitedFinding {
+  text: string;
+  citations: Citation[];
+}
 export interface Assessment {
   amendment_id: string;
   actual_change: string;
@@ -136,15 +140,16 @@ export interface Assessment {
     | null;
   recommendation: Recommendation | null;
   rationale: string;
+  rationale_citations?: Citation[] | null;
   policy_refs: string[];
   citations: Citation[];
   conditions: Condition[];
   counter_language?: string | null;
   fallback_id?: string | null;
   approval_roles: string[];
-  cross_document_flags: string[];
+  cross_document_flags: (CitedFinding | string)[];
   dependent_clauses: string[];
-  uncertainty: string[];
+  uncertainty: (CitedFinding | string)[];
   hard_line: boolean;
 }
 export interface Clause {

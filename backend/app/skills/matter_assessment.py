@@ -49,8 +49,16 @@ class PassageSelection(BaseModel):
     evidence_id: NonBlankText
 
 
+class FindingSelection(BaseModel):
+    text: NonBlankText
+    citations: list[PassageSelection] = Field(default_factory=list)
+
+
 class ClauseSelection(ClauseAssessment):
     citations: list[PassageSelection] = Field(default_factory=list)
+    rationale_citations: list[PassageSelection] = Field(default_factory=list, min_length=1)
+    cross_document_flags: list[FindingSelection] = Field(default_factory=list)
+    uncertainty: list[FindingSelection] = Field(default_factory=list)
 
 
 class FactSelection(Fact):
@@ -93,17 +101,21 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
     groups = [(finding, 'citations') for finding in findings]
     groups.append((data, 'cover_note_citations'))
     groups.extend((clause, 'citations') for clause in data['clauses'])
+    groups.extend((clause, 'rationale_citations') for clause in data['clauses'])
+    for clause in data['clauses']:
+        for finding in clause['cross_document_flags'] + clause['uncertainty']:
+            groups.append((finding, 'citations'))
     groups.extend((fact, 'citations') for fact in data['facts'])
     errors = []
     for item, field in groups:
         citations = []
         ids = [resolve(ref['evidence_id']) for ref in item[field]]
-        if 'amendment_id' in item:
+        if 'amendment_id' in item and field == 'citations':
             ids = [eid for eid in amendment_sources.get(item['amendment_id'], []) if passages.get(eid, '').strip()] + ids
         if field == 'cover_note_citations' and data['cover_note_assessment'].strip():
             ids.extend(passage['id'] for passage in evidence
                        if passage['kind'] == 'context' and passage['source_id'] == 'cover_note')
-        if 'policy_refs' in item:
+        if 'policy_refs' in item and field == 'citations':
             ids.extend(policy_passages[ref] for ref in item['policy_refs'] if ref in policy_passages)
             for condition in item['conditions']:
                 condition['evidence_ids'] = list(dict.fromkeys(resolve(ref) for ref in condition['evidence_ids']))
@@ -114,6 +126,14 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
                 continue
             citations.append({'evidence_id': evidence_id, 'quote': text})
         item[field] = citations
+    for clause in data['clauses']:
+        # Finding sources also participate in clause review gates, summary
+        # evidence and escalation snapshots.
+        citations = {ref['evidence_id']: ref for ref in clause['citations']}
+        citations.update((ref['evidence_id'], ref) for ref in clause['rationale_citations'])
+        for finding in clause['cross_document_flags'] + clause['uncertainty']:
+            citations.update((ref['evidence_id'], ref) for ref in finding['citations'])
+        clause['citations'] = list(citations.values())
     return AssessmentOutput.model_validate(data), errors
 
 

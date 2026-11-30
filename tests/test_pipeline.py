@@ -208,6 +208,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             clause = deepcopy(valid['clauses'][0])
             clause['amendment_id'] = amendment['id']
             clause['citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
+            clause['rationale_citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
             clauses.append(clause)
         if outcome == 'corrected' and ids == ['new-amendment', 'linked']:
             if payload['validation_feedback']:

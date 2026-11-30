@@ -1,5 +1,4 @@
 import type { Evidence, RunDetail } from "./types";
-import "./citations.css";
 
 export type ShowEvidence = (
   id: string,
@@ -137,18 +136,6 @@ export function citationLabel(run: RunDetail, evidenceId: string): string {
   const location = evidenceLocation(evidence, run);
   const source = `[${citationNumber(run, evidence)}] ${sourceName(evidence, run)}`;
   return location ? `${source} · ${location}` : source;
-}
-
-export function inlineCitationLabel(
-  run: RunDetail,
-  evidence: Evidence,
-): string {
-  if (isPdfEvidence(evidence) || evidence.kind === "image") {
-    return citationLabel(run, evidence.id);
-  }
-  const number = `[${citationNumber(run, evidence)}]`;
-  const location = evidenceLocation(evidence, run);
-  return location ? `${number}, ${location}` : number;
 }
 
 export function policyPassage(sources: Evidence[], rule: string) {

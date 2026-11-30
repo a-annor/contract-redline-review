@@ -28,7 +28,12 @@ class SummaryInput(BaseModel):
 def draft_sales_update(settings: Settings, inputs: SummaryInput, *, feedback: str | None = None) -> tuple[SummaryOutput, dict]:
     """Return checked wording and usage; do not change user edits or send messages."""
     payload = inputs.model_dump(mode='json', exclude={
-        'clauses': {'__all__': {'assessment': {'citations': {'__all__': {'quote'}}}}},
+        'clauses': {'__all__': {'assessment': {
+            'citations': {'__all__': {'quote'}},
+            'rationale_citations': {'__all__': {'quote'}},
+            'cross_document_flags': {'__all__': {'citations': {'__all__': {'quote'}}}},
+            'uncertainty': {'__all__': {'citations': {'__all__': {'quote'}}}},
+        }}},
     })
     if feedback:
         payload['validation_feedback'] = feedback

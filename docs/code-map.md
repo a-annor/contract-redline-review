@@ -29,6 +29,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | `backend/app/config.py` | Server settings and model configuration |
 | `backend/app/store.py` | SQLite persistence and event history |
 | `frontend/src/runSnapshot.ts` | Prevent older responses replacing newer state |
+| `frontend/src/assessmentEvidence.ts` | Locate related clauses, sections and schedules in the run’s agreement sources |
 | `frontend/src/theme.css` | Shared colours and typography |
 | `tests/`, `frontend/src/*.test.mjs` | Backend and frontend tests |
 | `scripts/inventory.py` | Measure corpus size, formats and source characteristics |

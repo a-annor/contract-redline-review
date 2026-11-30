@@ -108,6 +108,10 @@ class Citation(BaseModel):
     evidence_id: str
     quote: str = Field(min_length=1)
 
+class CitedFinding(BaseModel):
+    text: NonBlankText
+    citations: list[Citation] = Field(default_factory=list)
+
 class Condition(BaseModel):
     description: str
     met: bool | None
@@ -121,14 +125,17 @@ class ClauseAssessment(BaseModel):
     classification: Classification | None
     recommendation: Action | None
     rationale: str
+    # None identifies older saved reviews with clause-wide attribution only.
+    rationale_citations: list[Citation] | None = None
     policy_refs: list[str] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
     conditions: list[Condition] = Field(default_factory=list)
     counter_language: str | None = None
     approval_roles: list[str] = Field(default_factory=list)
-    cross_document_flags: list[str] = Field(default_factory=list)
+    # Plain strings remain readable in saved reviews created before per-finding citations.
+    cross_document_flags: list[CitedFinding | str] = Field(default_factory=list)
     dependent_clauses: list[str] = Field(default_factory=list)
-    uncertainty: list[str] = Field(default_factory=list)
+    uncertainty: list[CitedFinding | str] = Field(default_factory=list)
     hard_line: bool = False
     # Name the relied-on fallback for acceptance or escalation; G4 for precedent.
     fallback_id: str | None = None

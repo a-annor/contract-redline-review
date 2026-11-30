@@ -1,8 +1,9 @@
 import { Fragment } from "react";
 import type { Assessment, Clause, Evidence, RunDetail } from "./types";
 import { InlineCitations } from "./ClauseEvidence";
-import { citationLabel, inlineCitationLabel, policyPassage } from "./citations";
+import { citationLabel, policyPassage } from "./citations";
 import { Pill, roleNames } from "./ui";
+import { relatedClausePassage } from "./assessmentEvidence";
 
 const clauseNumber = String.raw`\d+(?:\.\d+)+(?:\([a-z0-9]+\))?`;
 const clauseMentions = new RegExp(
@@ -26,23 +27,6 @@ export function hasClauseOverride({
           (role) => !original.approval_roles.includes(role),
         )),
   );
-}
-
-function relatedClausePassage(sources: Evidence[], clause: string) {
-  for (const source of sources) {
-    if (source.kind === "baseline") {
-      const quote = source.text
-        .split("\n")
-        .find((line) => line.trimStart().startsWith(`**${clause}**`));
-      if (quote) return { source, quote };
-    }
-    if (
-      source.kind === "docx" &&
-      source.locator.toLowerCase().startsWith(`clause ${clause.toLowerCase()},`)
-    ) {
-      return { source, quote: undefined };
-    }
-  }
 }
 
 export function ClauseAssessment({
@@ -70,8 +54,12 @@ export function ClauseAssessment({
     (item) => item.id === result?.amendment_id,
   );
   const original = amendment?.original_text.trim();
+  const counterLanguage = result?.counter_language?.replace(
+    /^Proposed wording:\s*/i,
+    "",
+  );
   const originalSource =
-    original && result?.counter_language?.trim() === original
+    original && counterLanguage?.trim() === original
       ? run.evidence.find(
           (source) =>
             amendment?.evidence_ids.includes(source.id) &&
@@ -86,13 +74,6 @@ export function ClauseAssessment({
   const counterBasis =
     originalSource ??
     (counterRule ? policyPassage(sources, counterRule) : undefined);
-  const findingSources = result?.citations.filter((citation) =>
-    sources.some(
-      (source) =>
-        source.id === citation.evidence_id &&
-        ["pdf", "pdf_scanned", "image", "context"].includes(source.kind),
-    ),
-  );
   const sourceLink = (label: string, source?: Evidence, quote?: string) =>
     source ? (
       <>
@@ -105,7 +86,7 @@ export function ClauseAssessment({
           title={citationLabel(run, source.id)}
           onClick={() => showEvidence(source.id, quote)}
         >
-          {inlineCitationLabel(run, source)}
+          {citationLabel(run, source.id)}
         </button>
       </>
     ) : (
@@ -114,7 +95,7 @@ export function ClauseAssessment({
   const relatedSources = new Map(
     result?.dependent_clauses.map((clause) => [
       clause,
-      relatedClausePassage(sources, clause),
+      relatedClausePassage(run.evidence, clause),
     ]),
   );
   const linkedInReasoning = new Set<string>();
@@ -161,7 +142,9 @@ export function ClauseAssessment({
               {reasoning}
               <InlineCitations
                 run={run}
-                citations={result.citations.filter(
+                citations={(
+                  result.rationale_citations ?? result.citations
+                ).filter(
                   (citation) => !linkedInReasoning.has(citation.evidence_id),
                 )}
                 showEvidence={showEvidence}
@@ -231,25 +214,45 @@ export function ClauseAssessment({
           {result.dependent_clauses.length > 0 && (
             <div className="assessment-row">
               <span className="assessment-row-label">Related clauses</span>
-              <div className="assessment-row-value assessment-reference-links">
+              <ul className="assessment-row-value related-clause-links">
                 {result.dependent_clauses.map((clause) => {
                   const passage = relatedSources.get(clause);
+                  const label = /^(?:clause|section|schedule)\b/i.test(clause)
+                    ? clause
+                    : `${clause.includes(".") ? "Clause" : "Section"} ${clause}`;
                   return (
-                    <span key={clause}>
-                      {sourceLink(clause, passage?.source, passage?.quote)}
-                    </span>
+                    <li key={clause}>
+                      {label}{" "}
+                      {passage ? (
+                        <InlineCitations
+                          run={run}
+                          citations={[
+                            {
+                              evidence_id: passage.source.id,
+                              quote: passage.quote,
+                            },
+                          ]}
+                          showEvidence={showEvidence}
+                        />
+                      ) : (
+                        <span className="source-note">
+                          {" "}
+                          · Source unavailable
+                        </span>
+                      )}
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             </div>
           )}
-          {result.counter_language && (
+          {counterLanguage && (
             <div className="assessment-row">
               <span className="assessment-row-label">
                 Proposed counter-language
               </span>
               <div className="assessment-row-value">
-                <p className="clause-text">{result.counter_language}</p>
+                <p className="clause-text">{counterLanguage}</p>
                 <small className="source-note">
                   Draft for counsel review.{" "}
                   {counterBasis &&
@@ -270,18 +273,19 @@ export function ClauseAssessment({
                 <ul className="flag-list" style={{ margin: 0 }}>
                   {[...result.cross_document_flags, ...result.uncertainty].map(
                     (item, i) => (
-                      <li key={i}>{item}</li>
+                      <li className="clause-text" key={i}>
+                        {typeof item === "string" ? item : item.text}
+                        {typeof item !== "string" && (
+                          <InlineCitations
+                            run={run}
+                            citations={item.citations}
+                            showEvidence={showEvidence}
+                          />
+                        )}
+                      </li>
                     ),
                   )}
                 </ul>
-                {result.cross_document_flags.length > 0 && findingSources && (
-                  <InlineCitations
-                    run={run}
-                    citations={findingSources}
-                    showEvidence={showEvidence}
-                    showSourceNames
-                  />
-                )}
               </div>
             </div>
           )}

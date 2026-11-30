@@ -115,6 +115,74 @@ def test_assessment_attaches_current_markup_without_a_model_citation(skill_input
     assert result.output.clauses[0].citations[0].evidence_id == 'fixture-source'
 
 
+def test_findings_resolve_their_own_sources_and_keep_exact_text(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    source_ids = [item.id for item in inputs.evidence][:2]
+
+    def generate(*args, payload, **kwargs):
+        aliases = {(item['source_id'], item['locator']): item['id'] for item in payload['evidence']}
+        refs = [aliases[item.source_id, item.locator] for item in inputs.evidence if item.id in source_ids]
+        body['clauses'][0]['cross_document_flags'] = [
+            {'text': f'Finding {index}', 'citations': [{'evidence_id': ref}]}
+            for index, ref in enumerate(refs)
+        ]
+        body['clauses'][0]['uncertainty'] = [
+            {'text': 'The signed renewal is missing; obtain it to establish the term.', 'citations': []},
+        ]
+        body['clauses'][0].update(recommendation=None, classification=None)
+        return body, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    flags = result.output.clauses[0].cross_document_flags
+    assert [[citation.evidence_id for citation in flag.citations] for flag in flags] == [[ref] for ref in source_ids]
+    for flag in flags:
+        citation, = flag.citations
+        assert citation.quote == next(item.text for item in inputs.evidence if item.id == citation.evidence_id)
+    assert result.output.clauses[0].uncertainty[0].citations == []
+
+
+def test_cross_document_finding_requires_a_known_source(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    body['clauses'][0]['cross_document_flags'] = [
+        {'text': 'A supporting provision conflicts.', 'citations': [{'evidence_id': 'not-supplied'}]},
+    ]
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    errors = assess_matter(settings, inputs).errors
+    assert any('Unknown or unreadable evidence ID' in error for error in errors)
+    assert any('each cross-document finding' in error for error in errors)
+
+
+def test_reasoning_and_finding_sources_stay_separate_with_complete_review_evidence(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    inputs.evidence.append(Evidence(
+        id='notice-source', source_id='notice', source_name='notice.pdf', kind='pdf',
+        locator='page 2', page=2, text='Thirty days notice is required.',
+    ))
+    body['clauses'][0]['rationale_citations'] = [{'evidence_id': 'fixture-source'}]
+    body['clauses'][0]['cross_document_flags'] = [{
+        'text': 'The notice obligation needs separate consideration.',
+        'citations': [{'evidence_id': 'notice-source'}],
+    }]
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    clause = result.output.clauses[0]
+    assert [c.evidence_id for c in clause.rationale_citations] == ['fixture-source']
+    assert [c.evidence_id for c in clause.cross_document_flags[0].citations] == ['notice-source']
+    assert {'fixture-source', 'notice-source'} <= {c.evidence_id for c in clause.citations}
+    assert clause.rationale_citations[0].quote == next(e.text for e in inputs.evidence if e.id == 'fixture-source')
+
+
+def test_reasoning_cannot_reference_a_passage_outside_the_supplied_evidence(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    body['clauses'][0]['rationale_citations'] = [{'evidence_id': 'unknown-reasoning-source'}]
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    result = assess_matter(settings, inputs)
+    assert any('Unknown or unreadable evidence ID unknown-reasoning-source' in error for error in result.errors)
+
+
 def test_g4_assessment_requires_all_three_cited_checks(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
     source = Evidence(id='prior', source_id='signed-agreement', source_name='Prior agreement',
@@ -215,6 +283,23 @@ def summary_inputs(assessment, body, *, next_step='ready_to_sign'):
                   'assessment': body['clauses'][0]}],
         allowed_evidence_ids=[citation['evidence_id'] for citation in body['clauses'][0]['citations']],
     )
+
+
+def test_summary_keeps_finding_references_without_repeating_source_text(skill_inputs, monkeypatch):
+    settings, assessment, body = skill_inputs
+    body['clauses'][0]['cross_document_flags'] = [{
+        'text': 'A supporting obligation affects the position.',
+        'citations': [{'evidence_id': 'fixture-source', 'quote': 'Exact source wording.'}],
+    }]
+
+    def generate(*args, payload, **kwargs):
+        finding = payload['clauses'][0]['assessment']['cross_document_flags'][0]
+        assert finding['citations'] == [{'evidence_id': 'fixture-source'}]
+        assert finding['text'] == 'A supporting obligation affects the position.'
+        return {'text': 'First sentence. Second sentence. Third sentence.', 'evidence_ids': ['fixture-source']}, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    draft_sales_update(settings, summary_inputs(assessment, body))
 
 
 @pytest.mark.parametrize('sentence_count', [3, 5])
