@@ -267,6 +267,6 @@ export interface RunDetail extends Run {
   blockers: string[];
   review_blockers: string[];
   can_complete: boolean;
-  can_export: boolean;
+  review_complete: boolean;
   can_submit: boolean;
 }

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 import os
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,19 +22,20 @@ class Settings:
         self.baseline_path = Path(self.baseline_path or self.root / 'msa_standard.md').resolve()
         self.playbook_path = Path(self.playbook_path or self.root / 'playbook.md').resolve()
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        load_dotenv(self.root / '.env', override=False)
-        self.current_date = os.environ.get('CURRENT_DATE', self.current_date)
+        self.current_date = os.environ.get('CURRENT_DATE', self._file_settings().get('CURRENT_DATE', self.current_date))
+
+    def _file_settings(self) -> dict[str, str]:
+        return {name: value for name, value in dotenv_values(self.root / '.env').items() if value is not None}
 
     def model_config(self) -> dict:
-        # Reload the local file so adding a key does not require a server restart.
-        load_dotenv(self.root / '.env', override=True)
+        # Read the file on each call so deleting a setting also takes effect without a restart.
+        values = {**os.environ, **self._file_settings()}
         return {
-            'provider': 'google',
-            'key': os.environ.get('GEMINI_API_KEY', ''),
-            'model': os.environ.get('LLM_MODEL') or 'gemma-4-31b-it',
-            'summary_model': os.environ.get('SUMMARY_MODEL') or 'gemma-4-26b-a4b-it',
-            'assessment_effort': os.environ.get('ASSESSMENT_REASONING', 'high'),
-            'summary_effort': os.environ.get('SUMMARY_REASONING', 'low'),
-            'assessment_token_budget': os.environ.get('ASSESSMENT_INPUT_TOKEN_BUDGET', '').strip(),
-            'assessment_tokens_per_minute': os.environ.get('ASSESSMENT_INPUT_TOKENS_PER_MINUTE', '').strip(),
+            'provider': 'openai',
+            'key': values.get('OPENAI_API_KEY', ''),
+            'model': values.get('LLM_MODEL') or 'gpt-6.2-sol',
+            'summary_model': values.get('SUMMARY_MODEL') or 'gpt-6.1-terra',
+            'assessment_effort': values.get('ASSESSMENT_REASONING') or 'medium',
+            'summary_effort': values.get('SUMMARY_REASONING') or 'medium',
+            'assessment_token_budget': values.get('ASSESSMENT_INPUT_TOKEN_BUDGET', '').strip() or '100000',
         }

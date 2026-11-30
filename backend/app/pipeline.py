@@ -5,12 +5,13 @@ import hashlib
 import time
 from copy import deepcopy
 from .config import Settings
-from .models import ExtractionResult, MatterInput
+from .models import AssessmentOutput, ExtractionResult, MatterInput
 from .model_client import ModelError, assessment_allowance
 from .policy import reference_evidence
+from .skills import load_instructions
 from .skills.document_intelligence import extract_matter
 from .skills.attachment_sections import plan_attachment_scans, scan_attachment_section
-from .skills.matter_assessment import (AssessmentInput, AssessmentTooLarge, assess_matter,
+from .skills.matter_assessment import (AssessmentInput, AssessmentSelection, AssessmentTooLarge, assess_matter,
                                       combine_assessments, plan_assessment_batches)
 from .skills.retrieve_evidence import requires_full_attachment_review
 from .skills.sales_summary import SummaryInput, draft_sales_update
@@ -19,6 +20,7 @@ from .document_review import opened_versions
 from .overview import classification_snapshot
 
 MODEL_TASK_ATTEMPTS = 3
+OVERLOAD_BACKOFF = (10, 30)
 
 
 def handle_model_attempt_error(store, run, task, attempt, error: ModelError, *, batch=None) -> bool:
@@ -29,7 +31,10 @@ def handle_model_attempt_error(store, run, task, attempt, error: ModelError, *, 
     }))
     if attempt >= MODEL_TASK_ATTEMPTS or error.retry_delay is None:
         return False
-    delay = max(error.retry_delay, 2 ** (attempt - 1))
+    if error.http_status == 503:
+        delay = error.retry_delay or OVERLOAD_BACKOFF[attempt - 1]
+    else:
+        delay = max(error.retry_delay, 2 ** (attempt - 1))
     store.event(run, 'agent', 'model_retry_scheduled', json.dumps({
         'task': task, 'attempt': attempt + 1, 'delay_seconds': delay, **(batch or {}),
     }))
@@ -117,14 +122,34 @@ def assess_in_batches(settings, store, run, inputs):
         inputs = review_attachment_sections(settings, store, run, inputs, overflow)
         batches = plan_assessment_batches(settings, inputs)
     if len(batches) == 1 and not batches[0].is_batch:
+        run.pop('assessment_progress', None)
         return assess_with_retries(settings, store, run, batches[0])
-    outputs = []
-    for number, batch in enumerate(batches, 1):
+    config = settings.model_config()
+    identity = {
+        'inputs': inputs.model_dump(mode='json', exclude={'reviewed_pdf_ids'}),
+        'reviewed_pdf_ids': sorted(inputs.reviewed_pdf_ids),
+        'groups': [[amendment.id for amendment in batch.amendments] for batch in batches],
+        'model': [config.get(key) for key in ('provider', 'model', 'assessment_effort')],
+        'instructions': load_instructions('matter-assessment'),
+        'schema': AssessmentSelection.model_json_schema(),
+    }
+    signature = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    progress = run.get('assessment_progress', {})
+    if progress.get('signature') != signature:
+        progress = run['assessment_progress'] = {'signature': signature, 'outputs': []}
+    outputs = [AssessmentOutput.model_validate(value) for value in progress['outputs']]
+    if outputs:
+        store.event(run, 'agent', 'stage_started', f'Resuming with {len(outputs)} of {len(batches)} clause groups checked')
+    for number, batch in enumerate(batches[len(outputs):], len(outputs) + 1):
         stage(store, run, 'assessing', f'Reviewing clause group {number} of {len(batches)}')
-        outputs.append(assess_with_retries(settings, store, run, batch, batch={
+        checked = assess_with_retries(settings, store, run, batch, batch={
             'batch': number, 'batches': len(batches),
-        }))
+        })
+        outputs.append(checked)
+        progress['outputs'].append(checked.model_dump(mode='json'))
+        store.save(run, preserve_views=True)
     output, errors = combine_assessments(inputs, outputs)
+    run.pop('assessment_progress', None)
     run['validation_errors'] = errors
     store.event(run, 'system', 'validation_completed', json.dumps({'errors': errors, 'batches': len(batches)}))
     if errors:
@@ -218,6 +243,7 @@ def process_run(settings: Settings, store, run_id: str):
                 }))
                 run['version'] += 1
                 run.pop('assessment_draft', None)
+                run.pop('assessment_progress', None)
                 run.update(clauses=[], facts=[], cover_note_assessment='', cover_note_citations=[], cover_note_findings=[],
                            validation_errors=[], reviewed=False, lifecycle='in_progress')
                 run['summary']['stale'] = True

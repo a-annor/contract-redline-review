@@ -70,10 +70,10 @@ class AssessmentSelection(AssessmentOutput):
     cover_note_findings: list[CoverNoteFindingSelection] = Field(default_factory=list)
 
 
-def attach_source_text(selection: AssessmentSelection, evidence: list[dict],
-                       aliases: dict[str, str] | None = None) -> tuple[AssessmentOutput, list[str]]:
+def attach_source_text(selection: AssessmentSelection, evidence: list[dict], aliases: dict[str, str],
+                       amendments: list[dict]) -> tuple[AssessmentOutput, list[str]]:
     passages = {item['id']: item['text'] for item in evidence}
-    aliases = aliases or {}
+    amendment_sources = {amendment['id']: amendment['evidence_ids'] for amendment in amendments}
     # Policy rule IDs are choices in their own right. Resolve them to the
     # source headings, just as a selected evidence ID resolves to its passage.
     policy_passages = {
@@ -98,6 +98,8 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict],
     for item, field in groups:
         citations = []
         ids = [resolve(ref['evidence_id']) for ref in item[field]]
+        if 'amendment_id' in item:
+            ids = [eid for eid in amendment_sources.get(item['amendment_id'], []) if passages.get(eid, '').strip()] + ids
         if field == 'cover_note_citations' and data['cover_note_assessment'].strip():
             ids.extend(passage['id'] for passage in evidence
                        if passage['kind'] == 'context' and passage['source_id'] == 'cover_note')
@@ -186,7 +188,7 @@ def _assessment_payload(settings, inputs, feedback=None):
 
 
 def plan_assessment_batches(settings: Settings, inputs: AssessmentInput) -> list[AssessmentInput]:
-    """Fit a whole matter or pack its connected groups under the configured allowance."""
+    """Fit requests within one input budget while preserving connected clauses."""
     allowance = model_client.assessment_allowance(settings)
     if allowance is None:
         return [inputs]
@@ -197,8 +199,11 @@ def plan_assessment_batches(settings: Settings, inputs: AssessmentInput) -> list
         *_, payload = _assessment_payload(settings, candidate)
         return model_client.assessment_input_tokens(settings, instructions=instructions, payload=payload, schema=schema)
 
-    if size(inputs) <= allowance:
+    full_size = size(inputs)
+    if full_size <= allowance:
         return [inputs]
+
+    groups = amendment_groups(inputs.model_dump(mode='json'))
 
     def batch(ids):
         return inputs.model_copy(update={
@@ -207,9 +212,9 @@ def plan_assessment_batches(settings: Settings, inputs: AssessmentInput) -> list
         })
 
     plan, pending = [], set()
-    for group in amendment_groups(inputs.model_dump(mode='json')):
+    for group in groups:
         candidate = pending | set(group)
-        if size(batch(candidate)) <= allowance:
+        if pending and size(batch(candidate)) <= allowance:
             pending = candidate
             continue
         if pending:
@@ -324,7 +329,14 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
                     and clause.classification in {'within_standard', 'within_fallback'}
                     and clause.approval_roles == ['CC']):
                 clause.approval_roles = []
-        output, errors = attach_source_text(selection, evidence, aliases)
+        output, errors = attach_source_text(selection, evidence, aliases, context['amendments'])
+        for clause in output.clauses:
+            if clause.recommendation == 'accept' and clause.fallback_id == 'G4':
+                supported_checks = {condition.prior_concession_check for condition in clause.conditions
+                                    if condition.met is True and condition.evidence_ids}
+                if not {'same_group', 'in_force', 'same_or_narrower_scope'} <= supported_checks:
+                    errors.append(f'{clause.amendment_id}: G4 acceptance needs three separately cited conditions '
+                                  'with prior_concession_check set to same_group, in_force and same_or_narrower_scope.')
         if inputs.matter.cover_note.strip() and not output.cover_note_findings:
             errors.append('Return the cover-note assessment as findings, with a citation on each finding.')
         resolve_scoped_fallbacks(output, context, evidence)

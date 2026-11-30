@@ -25,19 +25,18 @@ if [[ ! -x .venv/bin/python ]]; then
 fi
 .venv/bin/python -m pip install --no-cache-dir -r requirements.txt
 npm ci --prefix frontend --cache "$PROJECT_ROOT/var/npm-cache" --no-fund --no-audit
-.venv/bin/python - <<'PY'
-from pathlib import Path
-from backend.app.model_client import warm_gemma_tokenizer
-
-print('Preparing the local Gemma tokenizer...', flush=True)
-warm_gemma_tokenizer(Path.cwd())
-PY
 if [[ ! -e .env ]]; then
   cp .env.example .env
-  printf '\nCreated .env from the example. Add a provider key to enable AI review.\n'
+  printf '\nCreated .env from the example.\n'
 else
   printf '\nPreserved existing .env.\n'
 fi
+.venv/bin/python - <<'PY'
+from backend.app.model_client import prompt_tokenizer
+
+print('Preparing the local prompt tokenizer...', flush=True)
+prompt_tokenizer()
+PY
 printf 'Dependency/setup time: %ss\n' "$((SECONDS - SETUP_STARTED))"
 if [[ "$WARM_MODELS" -eq 1 ]]; then
   .venv/bin/python - <<'PY'

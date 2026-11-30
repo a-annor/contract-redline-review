@@ -5,7 +5,7 @@ import pytest
 
 from backend.app import model_client
 from backend.app.config import Settings
-from backend.app.models import MatterInput
+from backend.app.models import Evidence, MatterInput
 from backend.app.skills.document_intelligence import extract_matter
 from backend.app.skills.matter_assessment import AssessmentInput, assess_matter
 from backend.app.skills.sales_summary import SummaryInput, draft_sales_update
@@ -15,6 +15,9 @@ from tests.test_workflow import ready_run
 
 @pytest.fixture(autouse=True)
 def forbid_live_generation(monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'fixture-key')
+    monkeypatch.delenv('ASSESSMENT_INPUT_TOKEN_BUDGET', raising=False)
+
     def forbidden(*args, **kwargs):
         raise AssertionError('Skill tests must explicitly stub model generation')
     monkeypatch.setattr(model_client, 'generate', forbidden)
@@ -101,6 +104,32 @@ def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch):
     assert result.output is not None
     assert any('Unknown or unreadable evidence ID unprovided-source' in error for error in result.errors)
     assert all(c.evidence_id != 'unprovided-source' for c in result.output.clauses[0].citations)
+
+
+def test_assessment_attaches_current_markup_without_a_model_citation(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    body['clauses'][0]['citations'] = []
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    result = assess_matter(settings, inputs)
+    assert result.errors == []
+    assert result.output.clauses[0].citations[0].evidence_id == 'fixture-source'
+
+
+def test_g4_assessment_requires_all_three_cited_checks(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    source = Evidence(id='prior', source_id='signed-agreement', source_name='Prior agreement',
+                      kind='pdf_scanned', locator='Page 8', text='Signed side letter with concession.', page=8)
+    inputs.evidence.append(source)
+    clause = body['clauses'][0]
+    clause.update(classification='within_fallback', fallback_id='G4', policy_refs=['G4'],
+                  citations=[{'evidence_id': source.id}])
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    assert any('three separately cited conditions' in error for error in assess_matter(settings, inputs).errors)
+    clause['conditions'] = [
+        {'description': check, 'prior_concession_check': check, 'met': True, 'evidence_ids': [source.id]}
+        for check in ('same_group', 'in_force', 'same_or_narrower_scope')
+    ]
+    assert assess_matter(settings, inputs).errors == []
 
 
 def test_cover_note_findings_keep_their_own_source_links(skill_inputs, monkeypatch):

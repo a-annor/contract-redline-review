@@ -112,9 +112,9 @@ def test_opening_evidence_alone_does_not_complete_review(tmp_path):
     assert gate(run)  # Explicit clause confirmation is still required.
     confirm_clause(run, 'new-amendment')
     assert not gate(run)
-    assert not detail(run, store)['can_export']  # Completion is a separate action.
+    assert not detail(run, store)['review_complete']  # Completion is a separate action.
     run['reviewed'] = True
-    assert detail(run, store)['can_export']
+    assert detail(run, store)['review_complete']
 
 
 def test_shared_citations_are_deduplicated_in_progress(tmp_path):
@@ -188,13 +188,13 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
         check_version(run,1)
 
 
-def test_stale_summary_blocks_completion_and_export(tmp_path):
+def test_stale_summary_blocks_completion(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store)
     finish_review(run)
     run['summary']['stale'] = True
     assert gate(run)
-    assert not detail(run,store)['can_export']
+    assert not detail(run,store)['review_complete']
 
 
 def test_specialist_fallback_cannot_be_self_approved_by_override(tmp_path):
@@ -501,7 +501,7 @@ def test_accepted_escalation_stays_escalated_until_signature_is_recorded(tmp_pat
     state = detail(run, store)
     assert state['matter_status'] == 'escalated'
     assert not state['escalated'] and next_step(run) == 'ready_to_sign'
-    assert not state['can_export']  # The changed Sales summary still needs reconciliation.
+    assert not state['review_complete']  # The changed Sales summary still needs reconciliation.
     with pytest.raises(WorkflowError, match='Complete review'):
         record_lifecycle(run, 'signed', 'counsel-demo')
     run['summary'].update(text='Approved terms are ready for signature.', stale=False, edited=True)
@@ -523,7 +523,7 @@ def test_declined_escalation_returns_matter_and_keeps_negotiation_blocked(tmp_pa
     state = detail(run, store)
     assert state['matter_status'] == 'returned'
     assert state['next_step'] == 'negotiate' and state['blockers']
-    assert not state['can_complete'] and not state['can_export'] and not run['reviewed']
+    assert not state['can_complete'] and not state['review_complete'] and not run['reviewed']
     override_clause(run, 'new-amendment', ClauseUpdate(
         expected_version=1, recommendation='escalate', rationale='Revise the exception for a fresh decision.',
         counter_language='Narrower proposed wording.', approval_roles=['GC'],

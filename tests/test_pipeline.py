@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def review(tmp_path, monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'fixture-key')
+    monkeypatch.delenv('ASSESSMENT_INPUT_TOKEN_BUDGET', raising=False)
     settings = Settings(root=tmp_path, state_dir=tmp_path / 'state',
                         playbook_path=ROOT / 'playbook.md', baseline_path=ROOT / 'msa_standard.md')
     store = Store(settings.state_dir / 'reviews.sqlite3')
@@ -170,7 +172,7 @@ def test_correction_keeps_complete_feedback_that_fits(monkeypatch):
     assert len(original) == 2
 
 
-@pytest.mark.parametrize('outcome', ['ready', 'rate_limited', 'review_required'])
+@pytest.mark.parametrize('outcome', ['ready', 'corrected', 'rate_limited', 'model_changed', 'review_required'])
 def test_oversized_assessment_validates_linked_batches_before_releasing_review(review, monkeypatch, outcome):
     from backend.app import model_client
 
@@ -186,10 +188,12 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             'id': key, 'clause_ref': clause_ref, 'proposed_text': 'Proposed wording.', 'evidence_ids': [evidence_id],
         }))
         snapshot.evidence.append(source.model_copy(update={'id': evidence_id, 'locator': f'clause {clause_ref}'}))
-    monkeypatch.setenv('LLM_MODEL', 'gemma-4-31b-it')
+    monkeypatch.setenv('LLM_MODEL', 'gpt-6.2-sol')
     monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '2')
     monkeypatch.setattr(model_client, 'assessment_input_tokens', lambda *args, payload, **kwargs: len(payload['actual_amendments']))
     requests = []
+
+    resuming = False
 
     def respond(*args, task, payload, **kwargs):
         if task == 'summary':
@@ -197,7 +201,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
         ids = [amendment['id'] for amendment in payload['actual_amendments']]
         requests.append(ids)
         assert payload['assessment_scope'] == 'batch'
-        if ids == ['separate'] and outcome == 'rate_limited':
+        if ids == ['separate'] and outcome in {'rate_limited', 'model_changed'} and not resuming:
             raise ModelError('Daily allowance reached.', 'rate_limited', http_status=429, quotas=('daily',))
         clauses = []
         for amendment in payload['actual_amendments']:
@@ -205,6 +209,11 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             clause['amendment_id'] = amendment['id']
             clause['citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
             clauses.append(clause)
+        if outcome == 'corrected' and ids == ['new-amendment', 'linked']:
+            if payload['validation_feedback']:
+                assert 'unsupported-passage' in ' '.join(payload['validation_feedback'])
+            else:
+                clauses[1]['citations'][0]['evidence_id'] = 'unsupported-passage'
         facts = []
         if outcome == 'review_required':
             facts = [{'name': 'order_form_exists', 'value': 'false' if ids == ['separate'] else 'true',
@@ -213,12 +222,15 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
 
     monkeypatch.setattr(model_client, 'generate', respond)
     pipeline.process_run(settings, store, run_id)
-    assert requests == [['new-amendment', 'linked'], ['separate']]
+    linked = ['new-amendment', 'linked']
+    assert requests == [linked] * (2 if outcome == 'corrected' else 1) + [['separate']]
     run = store.get(run_id)
-    assert run['status'] == outcome
-    if outcome == 'ready':
+    expected_status = {'corrected': 'ready', 'model_changed': 'rate_limited'}.get(outcome, outcome)
+    assert run['status'] == expected_status
+    if outcome in {'ready', 'corrected'}:
         assert len(run['clauses']) == 3 and not run['validation_errors']
-        assert [trace['batch'] for trace in run['model_runs'] if trace['task'] == 'assessment'] == [1, 2]
+        expected_batches = [1, 1, 2] if outcome == 'corrected' else [1, 2]
+        assert [trace['batch'] for trace in run['model_runs'] if trace['task'] == 'assessment'] == expected_batches
     else:
         assert not run['clauses']
         if outcome == 'review_required':
@@ -227,6 +239,17 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             attempt = next(json.loads(event['detail']) for event in store.events(run_id)
                            if event['action'] == 'model_attempt_failed')
             assert attempt['batch'] == 2 and attempt['http_status'] == 429 and attempt['quotas'] == ['daily']
+            assert len(run['assessment_progress']['outputs']) == 1
+            resuming = True
+            if outcome == 'model_changed':
+                monkeypatch.setenv('LLM_MODEL', 'gpt-6.1-terra')
+            requests.clear()
+            reopened = Store(store.path)
+            pipeline.process_run(settings, reopened, run_id)
+            assert requests == ([linked] if outcome == 'model_changed' else []) + [['separate']]
+            recovered = reopened.get(run_id)
+            assert recovered['status'] == 'ready' and len(recovered['clauses']) == 3
+            assert 'assessment_progress' not in recovered
 
 
 @pytest.mark.parametrize('outcome', ['ready', 'unreadable', 'rate_limited', 'uncited', 'invalid_section'])
@@ -278,9 +301,8 @@ def test_oversized_required_pdf_is_read_by_section_before_assessment(review, mon
             clause['citations'].append({'evidence_id': finding['evidence_ids'][0]})
         return {'clauses': [clause]}, trace(task)
 
-    monkeypatch.setenv('LLM_MODEL', 'gemma-4-31b-it')
+    monkeypatch.setenv('LLM_MODEL', 'gpt-6.2-sol')
     monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '4')
-    monkeypatch.setenv('ASSESSMENT_INPUT_TOKENS_PER_MINUTE', '')
     monkeypatch.setattr('backend.app.skills.retrieve_evidence.similarity_scores',
                         lambda *args: [{'paper-2': 1.0}])
     monkeypatch.setattr(model_client, 'assessment_input_tokens', count)
@@ -345,20 +367,28 @@ def test_summary_correction_names_the_required_fields(review, monkeypatch):
     assert store.get(run_id)['summary']['text'] == summary()['text']
 
 
-def test_two_temporary_retries_back_off_and_stop_at_three_calls(review, monkeypatch):
+@pytest.mark.parametrize(('http_status', 'retry_delay', 'expected_waits'), [
+    (429, 1, [1, 2]),
+    (503, 0, [10, 30]),
+    (503, 7, [7, 7]),
+])
+def test_two_temporary_retries_back_off_and_stop_at_three_calls(
+    review, monkeypatch, http_status, retry_delay, expected_waits
+):
     settings, store, run_id, _, _ = review
     calls, delays = [], []
 
     def temporarily_unavailable(*args, task, **kwargs):
         calls.append(task)
-        raise ModelError('Provider is busy.', 'rate_limited', retry_delay=1)
+        status = 'rate_limited' if http_status == 429 else 'failed'
+        raise ModelError('Provider is busy.', status, http_status=http_status, retry_delay=retry_delay)
 
     monkeypatch.setattr('backend.app.model_client.generate', temporarily_unavailable)
     monkeypatch.setattr(pipeline.time, 'sleep', delays.append)
     pipeline.process_run(settings, store, run_id)
     assert calls == ['assessment'] * 3
-    assert delays == [1, 2]
-    assert store.get(run_id)['status'] == 'rate_limited'
+    assert delays == expected_waits
+    assert store.get(run_id)['status'] == ('rate_limited' if http_status == 429 else 'failed')
     attempts = [json.loads(event['detail']) for event in store.events(run_id)
                 if event['action'] == 'model_attempt_failed']
     assert [(event['task'], event['attempt']) for event in attempts] == [
