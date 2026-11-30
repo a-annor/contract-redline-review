@@ -27,7 +27,6 @@ from .policy import validate_assessment
 from .pdf_preview import PdfPageUnavailable, render_pdf_page
 from .skills.document_intelligence import resolve_run_source
 from .uploads import read_upload_form, save_uploads
-from .export import workbook
 from .overview import build_overview
 from .decisions import build_decisions
 from .document_review import record_document_open
@@ -104,7 +103,8 @@ def create_app(settings: Settings | None = None):
     @app.get('/api/config')
     def config():
         model = settings.model_config()
-        return {'provider': model['provider'], 'model': model['model'], 'configured': bool(model['key']), 'actors': workflow.ACTORS}
+        configured = bool(model['key'])
+        return {'provider': model['provider'], 'model': model['model'], 'configured': configured, 'actors': workflow.ACTORS}
 
     @app.get('/api/matters')
     def matters():
@@ -511,20 +511,6 @@ def create_app(settings: Settings | None = None):
             'X-Content-Type-Options': 'nosniff',
             'Cache-Control': 'private, no-store',
         })
-
-    @app.get('/api/runs/{run_id}/export.xlsx')
-    def export(run_id: str,actor_id: str='counsel-demo'):
-        with store.lock:
-            workflow.require_counsel(actor_id)
-            run=get(run_id)
-            source_integrity(run)
-            full=workflow.detail(run,store)
-            if not full['can_export']:
-                store.event(run,actor_id,'export_blocked','Complete review before export')
-                raise workflow.WorkflowError('Complete user review before exporting.')
-            store.event(run,actor_id,'review_exported','Reviewed Excel; pending sign-offs remain labelled')
-            return Response(workbook(full),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                            headers={'Content-Disposition':'attachment; filename="review.xlsx"'})
 
     @app.get('/api/health')
     def health():

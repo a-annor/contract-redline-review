@@ -54,12 +54,9 @@ def test_direct_http_calls_cannot_bypass_review_gate(api):
         decision = {'action':'escalate','reason':'The exception requires approval.'} if suffix == 'complete' else {}
         response=client.post(f'/api/runs/{run["id"]}/{suffix}',json=request_body(run, **decision))
         assert response.status_code == 409
-    response=client.get(f'/api/runs/{run["id"]}/export.xlsx')
-    assert response.status_code == 409
     assert not app.state.store.get(run['id'])['reviewed']
     actions=[event['action'] for event in app.state.store.events(run['id'])]
     assert actions.count('action_blocked') >= 2
-    assert 'export_blocked' in actions
 
 
 @pytest.mark.parametrize('previous_draft', ['', 'An older Sales update.'])
@@ -92,7 +89,7 @@ def test_save_review_records_decision_comment_and_sales_update_together(api, pre
         completed = client.post(f'{url}/complete', json=body)
         assert completed.status_code == 200
         result = completed.json()
-        assert result['reviewed'] and result['can_export']
+        assert result['reviewed'] and result['review_complete']
         assert result['review_decision']['action'] == 'negotiate'
         assert result['review_decision']['reason'] == comment
         assert result['summary']['text'] == sales_update
@@ -122,7 +119,7 @@ def test_counsel_can_accept_deal_summary_before_clause_review_is_complete(api, e
     accepted = client.put(f'{url}/summary', json=request_body(run, text=text))
     assert accepted.status_code == 200
     state = client.get(url).json()
-    assert not state['reviewed'] and not state['can_complete'] and not state['can_export']
+    assert not state['reviewed'] and not state['can_complete'] and not state['review_complete']
     assert state['summary']['accepted'] and state['summary']['edited'] is edit
     assert state['summary']['text'] == text
     assert state['summary']['ai_draft'] == {
@@ -163,7 +160,7 @@ def test_save_and_submit_freezes_review_and_routes_one_packet(api):
     assert first.status_code == 200
     state = first.json()
     packet, = state['escalations']
-    assert state['reviewed'] and state['can_export']
+    assert state['reviewed'] and state['review_complete']
     assert state['matter_status'] == 'escalated'
     assert state['review_decision']['reason'] is None
     assert packet['review_decision'] == state['review_decision']
@@ -387,7 +384,7 @@ def test_sources_are_manifest_scoped_and_return_original_bytes(api):
 
 
 @pytest.mark.parametrize('status',['complete','partial'])
-def test_changed_original_blocks_source_read_confirmation_and_export(api,status):
+def test_changed_original_blocks_source_read_and_confirmation(api,status):
     client,app,settings=api
     run=seed(app)
     path=add_source(app,settings,run,status)
@@ -397,7 +394,6 @@ def test_changed_original_blocks_source_read_confirmation_and_export(api,status)
     assert client.get(f'/api/runs/{run["id"]}/sources/attachment').status_code == 409
     assert client.post(f'/api/runs/{run["id"]}/clauses/new-amendment/confirm',
                        json=request_body(run)).status_code == 409
-    assert client.get(f'/api/runs/{run["id"]}/export.xlsx').status_code == 409
 
 
 def test_traversal_reference_is_not_served_even_if_present_in_saved_manifest(api):
@@ -714,7 +710,6 @@ def test_lifecycle_is_explicit_versioned_user_record_and_signed_is_read_only(api
                       json=request_body(run, text='Changed signed summary.')).status_code == 409
     assert client.post(f'/api/runs/{run["id"]}/evidence/fixture-source/view',
                        json=request_body(run)).status_code == 200
-    assert client.get(f'/api/runs/{run["id"]}/export.xlsx').status_code == 200
     actions = app.state.store.events(run['id'])
     assert [(event['action'], event['actor_id']) for event in actions
             if event['action'].startswith('matter_')] == [
@@ -947,7 +942,6 @@ def test_returned_matter_requires_a_comment_and_cannot_bypass_review(api, decisi
     assert client.get('/api/runs').json()[0]['matter_status'] == 'returned'
     assert client.post(f'/api/runs/{run["id"]}/complete',json=request_body(run,action='negotiate',
         reason='Awaiting revised terms.')).status_code == 409
-    assert client.get(f'/api/runs/{run["id"]}/export.xlsx').status_code == 409
 
 
 def test_summary_refresh_cannot_miss_second_joint_signoff_when_summary_already_stale(api, monkeypatch):
@@ -1013,39 +1007,14 @@ def test_manual_summary_rechecks_same_version_signoffs(api, roles, reviewer, nex
     assert 'escalation decision changed' in blocked.json()['detail']
     unchanged = client.get(url).json()
     assert unchanged['summary']['stale'] and unchanged['summary']['text'] == run['summary']['text']
-    assert not unchanged['can_export']
+    assert not unchanged['review_complete']
 
     saved = client.put(f'{url}/summary', json=request_body(
         run, text='Counsel has reviewed the recorded decision.', next_step=next_step, expected_sign_off_count=1,
     ))
     assert saved.status_code == 200
     assert saved.json()['summary']['accepted_next_step'] == next_step
-    assert saved.json()['can_export']
-
-
-def test_export_handles_pasted_line_breaks_in_the_saved_summary(api):
-    from io import BytesIO
-    from openpyxl import load_workbook
-
-    client, app, _ = api
-    run = seed(app)
-    finish_review(run)
-    app.state.store.save(run)
-    url = f'/api/runs/{run["id"]}'
-    text = 'The cap is €2 million.\vReview is complete.\fSign\x01 the terms.'
-    saved = client.put(f'{url}/summary', json=request_body(run, text=text))
-    assert saved.status_code == 200
-    assert saved.json()['summary']['text'] == text
-
-    response = client.get(f'{url}/export.xlsx')
-    assert response.status_code == 200
-    book = load_workbook(BytesIO(response.content), read_only=True)
-    try:
-        assert 'The cap is €2 million.\nReview is complete.\nSign the terms.' in [
-            row[0] for row in book['Deal summary'].values
-        ]
-    finally:
-        book.close()
+    assert saved.json()['review_complete']
 
 
 @pytest.mark.parametrize('action', ['override','decision','disposition_reason','disposition_owner'])

@@ -937,11 +937,18 @@ tbody tr:last-child td {
 }
 .event-text {
   flex: 1;
+  min-width: 0;
 }
 .event-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.event-heading .pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .event-text strong {
   font-size: var(--text-body);

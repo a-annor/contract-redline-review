@@ -2,7 +2,7 @@
 
 Where to find the main behaviour when reading or changing the application.
 
-## One review, from input to export
+## One review, from input to decision
 
 Backend paths below are under `backend/app/`; frontend paths are under `frontend/src/`.
 
@@ -17,10 +17,9 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | Confirm findings or record overrides | `workflow.py`, `document_review.py` | `MatterReview.tsx`, `ReviewDialogs.tsx` |
 | Submit exceptions and record decisions | `workflow.py`, `decisions.py` | `Escalations.tsx`, `ReviewerWorklist.tsx`, `groupEscalations.ts` |
 | Draft, edit or accept the deal summary | `skills/sales_summary.py`, `pipeline.py`, `main.py` | `DealSummary.tsx`, `OverallAssessment.tsx` |
-| Export the reviewed workbook | `export.py`, `main.py` | `MatterReview.tsx` |
 | Show queues and portfolio metrics | `main.py`, `overview.py` | `RunList.tsx`, `Overview.tsx` |
 
-`pipeline.py` coordinates the three skills in `skills/`. Each skill has a typed Python callable and a named folder containing `SKILL.md`. The assessment and summary use their skill's Markdown instructions. The separate PDF section check has a focused prompt in `attachment_sections.py`. Provider requests live in `model_client.py`. `main.py` runs processing in a local worker thread. `cli.py` uses the same engine for external manifests.
+`pipeline.py` coordinates the three skills in `skills/`. Each skill has a typed Python callable and a named folder containing `SKILL.md`. The assessment and summary use their skill's Markdown instructions. The separate PDF section check has a focused prompt in `attachment_sections.py`. `model_client.py` calls the OpenAI Responses API, estimates input tokens with tiktoken and parses structured responses. `main.py` runs processing in a local worker thread. `cli.py` uses the same workflow for external manifests.
 
 ## Shared files
 

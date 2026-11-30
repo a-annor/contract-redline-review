@@ -260,7 +260,7 @@ def _conditional_approval_roles(assessment, escalation_routes):
 
 
 def detail(run, store):
-    result = deepcopy(run)
+    result = deepcopy({key: value for key, value in run.items() if key != 'assessment_progress'})
     clauses = result['clauses']
     coverage = document_coverage(run, ACTORS)
     policy = policy_catalog(run['evidence'])
@@ -320,7 +320,7 @@ def detail(run, store):
         escalated=escalated, lifecycle=lifecycle,
         review_decision=decision,
         matter_status=matter_status,
-        can_complete=bool(not signed and not blockers), can_export=bool(run['reviewed'] and not blockers),
+        can_complete=bool(not signed and not blockers), review_complete=bool(run['reviewed'] and not blockers),
         can_submit=bool(not signed and not run.get('archived') and run['reviewed'] and not blockers
                         and pending and not submissions and (not decision or decision['action'] == 'escalate')),
         progress={'confirmed': sum(c['confirmed'] for c in clauses), 'total': len(clauses),

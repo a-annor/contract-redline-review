@@ -51,7 +51,7 @@ def test_cover_note_sources_gate_matter_completion_rather_than_clause_confirmati
     assert state['blockers'] == ['Open the documents cited in the cover note.']
     assert not state['can_complete']
     run['reviewed'] = True
-    assert detail(run, store)['can_export']  # An existing completed review stays complete.
+    assert detail(run, store)['review_complete']  # An existing completed review stays complete.
     run['reviewed'] = False
     record_document_open(run, 'sales-email', 'counsel-demo', ACTORS)
     assert detail(run, store)['can_complete']

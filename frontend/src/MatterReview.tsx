@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, request, send } from "./api";
+import { send } from "./api";
 import {
   citationDocumentKey,
   citationLabel,
@@ -200,7 +200,12 @@ export function MatterReview({
       /* Sources remain accessible if recording the opening fails. */
     }
   };
-  const showEvidence: ShowEvidence = (id, quote, wholeDocument = false, highlightedPassages) => {
+  const showEvidence: ShowEvidence = (
+    id,
+    quote,
+    wholeDocument = false,
+    highlightedPassages,
+  ) => {
     const item = run.evidence.find((entry) => entry.id === id);
     if (!item) {
       setError("This citation could not be located in the run evidence.");
@@ -228,75 +233,22 @@ export function MatterReview({
     const next = rotated.find((item) => !item.confirmed);
     if (next) setClauseId(next.amendment.id);
   };
-  const exportFile = async () => {
-    const failure = "We couldn’t download the workbook. Please try again.";
-    setBusy(true);
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/runs/${encodeURIComponent(run.id)}/export.xlsx?actor_id=${encodeURIComponent(actor.id)}`,
-      );
-      if (!response.ok) {
-        let message = failure;
-        if (response.status >= 400 && response.status < 500) {
-          const result = await response.json().catch(() => null);
-          if (typeof result?.detail === "string" && result.detail.trim())
-            message = result.detail;
-        }
-        throw new ApiError(message, response.status);
-      }
-      if (
-        !response.headers
-          .get("Content-Type")
-          ?.includes(
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          )
-      )
-        throw new Error(failure);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${run.title.replace(/[^a-z0-9 _-]/gi, "") || "matter"}-review.xlsx`;
-      link.click();
-      URL.revokeObjectURL(url);
-      update(await request<RunDetail>(`/runs/${encodeURIComponent(run.id)}`));
-    } catch (e) {
-      setError(
-        e instanceof ApiError && e.status >= 400 && e.status < 500
-          ? e.message
-          : failure,
-      );
-    } finally {
-      setBusy(false);
-    }
+  const openClause = (id: string) => {
+    setClauseId(id);
+    const heading = document.getElementById("amendment-review-title");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
   };
-
   const nextLifecycle =
     run.matter_status === "negotiated" || run.matter_status === "escalated"
       ? "signed"
       : "negotiated";
-  const exportButton = isCounsel ? (
-    <button
-      className="button secondary"
-      type="button"
-      disabled={!run.can_export || busy}
-      onClick={() => void exportFile()}
-      title={
-        run.can_export
-          ? "Download the current reviewed workbook"
-          : "Complete the required review before downloading"
-      }
-    >
-      <Icon name="download" size={14} />
-      Export Excel
-    </button>
-  ) : null;
   const escalations =
     tab === "review" && (run.can_submit || run.escalations.length > 0) ? (
       <Escalations
         run={run}
         focusedEscalationId={focusedEscalationId}
+        openClause={openClause}
         actor={actor}
         busy={busy}
         mutate={mutate}
@@ -330,7 +282,7 @@ export function MatterReview({
             </span>
           )}
           {isCounsel &&
-            run.can_export &&
+            run.review_complete &&
             run.next_step === "ready_to_sign" &&
             run.matter_status !== "signed" && (
               <button
@@ -341,7 +293,6 @@ export function MatterReview({
                 {nextLifecycle === "signed" ? "Mark signed" : "Mark negotiated"}
               </button>
             )}
-          {exportButton}
         </div>
       </div>
       <MatterDetails
@@ -610,14 +561,8 @@ export function MatterReview({
               false,
             )
           }
-          openClause={(id) => {
-            setClauseId(id);
-            const heading = document.getElementById("amendment-review-title");
-            heading?.focus({ preventScroll: true });
-            heading?.scrollIntoView({ block: "start" });
-          }}
+          openClause={openClause}
           showEvidence={showEvidence}
-          exportButton={exportButton}
         />
       </div>
       {!isCounsel && escalations}
@@ -633,7 +578,7 @@ export function MatterReview({
                 const {
                   title,
                   description,
-                  modelSize,
+                  modelName,
                   checks,
                 }: ProcessingEntry = processing
                   ? processingEvent(event)
@@ -658,7 +603,7 @@ export function MatterReview({
                     <div className="event-text">
                       <div className="event-heading">
                         <strong>{title}</strong>
-                        {modelSize && <Pill>{modelSize}</Pill>}
+                        {modelName && <Pill>{modelName}</Pill>}
                       </div>
                       {!processing && (
                         <p>
@@ -797,7 +742,7 @@ export function MatterReview({
 type ProcessingEntry = {
   title: string;
   description: string;
-  modelSize?: "Small" | "Large";
+  modelName?: string;
   checks?: string[];
 };
 
@@ -829,16 +774,12 @@ function processingEvent(event: Event): ProcessingEntry {
     ? data.errors.filter((item): item is string => typeof item === "string")
     : [];
   const reason = typeof data.reason === "string" ? data.reason : detail;
-  const model =
-    typeof data.model === "string"
-      ? data.model.replace(/^google\//, "").replace(/:free$/, "")
-      : "";
-  const modelSize =
-    model === "gemma-4-26b-a4b-it"
+  const model = typeof data.model === "string" ? data.model.trim() : "";
+  const modelName = model.startsWith("gpt-6.2-sol")
+    ? "Large"
+    : model.startsWith("gpt-6.1-terra")
       ? "Small"
-      : model === "gemma-4-31b-it"
-        ? "Large"
-        : undefined;
+      : model;
 
   switch (event.action) {
     case "stage_started":
@@ -855,7 +796,7 @@ function processingEvent(event: Event): ProcessingEntry {
             ? "Attachment section reviewed"
             : "Review draft received",
         description: [group, attempt].filter(Boolean).join(" · "),
-        modelSize,
+        modelName,
       };
     case "validation_completed":
       return {
@@ -894,7 +835,7 @@ function processingEvent(event: Event): ProcessingEntry {
           .join(" · "),
       };
     case "summary_generated":
-      return { title: "Deal summary drafted", description: attempt, modelSize };
+      return { title: "Deal summary drafted", description: attempt, modelName };
     case "summary_unavailable":
       return {
         title: "Deal summary unavailable",
@@ -936,10 +877,6 @@ function reviewCheckLabel(error: string, run: RunDetail): string {
 }
 
 function processingProblem(reason: string): string {
-  if (/install the Gemma tokenizer/i.test(reason))
-    return "The review setup is missing a required tokenizer. Ask your workspace administrator to run setup again.";
-  if (/local token limits require a Gemma 4 model/i.test(reason))
-    return "The current model cannot use this workspace’s token settings. Ask your workspace administrator to check the setup.";
   if (/could not be read in full/i.test(reason))
     return "A required attachment could not be read in full. Check the original and retry.";
   if (/exceeds the (?:model’s input|assessment) allowance/i.test(reason))

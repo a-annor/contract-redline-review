@@ -14,6 +14,12 @@ from tests.test_workflow import ready_run
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def use_mocked_hosted_model(monkeypatch):
+    monkeypatch.setenv('OPENAI_API_KEY', 'fixture-key')
+    monkeypatch.delenv('ASSESSMENT_INPUT_TOKEN_BUDGET', raising=False)
+
+
 def settings_for(tmp_path):
     return Settings(root=tmp_path, input_root=tmp_path,
                     baseline_path=ROOT / 'msa_standard.md', playbook_path=ROOT / 'playbook.md')

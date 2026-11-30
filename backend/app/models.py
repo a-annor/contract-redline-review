@@ -112,6 +112,7 @@ class Condition(BaseModel):
     description: str
     met: bool | None
     evidence_ids: list[str] = Field(default_factory=list)
+    prior_concession_check: Literal['same_group', 'in_force', 'same_or_narrower_scope'] | None = None
 
 class ClauseAssessment(BaseModel):
     amendment_id: str

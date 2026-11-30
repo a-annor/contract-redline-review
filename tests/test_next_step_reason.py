@@ -1,10 +1,7 @@
 """Matter-level justification stays aligned with current decisions, without model calls."""
 from copy import deepcopy
-from io import BytesIO
 
-from openpyxl import load_workbook
 
-from backend.app.export import workbook
 from backend.app.models import Evidence
 from backend.app.store import Store
 from backend.app.workflow import confirm_clause, detail, next_step, next_step_reason, submit_escalation
@@ -80,12 +77,10 @@ def test_long_counter_keeps_its_full_qualifiers_in_clause_review(tmp_path):
     assert original.strip() not in reason
 
 
-def test_justification_is_in_detail_and_portable_workbook(tmp_path):
+def test_justification_is_in_detail(tmp_path):
     store = Store(tmp_path/'review.sqlite3')
     run = ready_run(store)
     run['evidence'] = [Evidence.model_validate(e).model_dump() for e in run['evidence']]
     finish_review(run)
     current = detail(run, store)
-    book = load_workbook(BytesIO(workbook(deepcopy(current))))
-    rows = dict(row[:2] for row in book['Overview'].values)
-    assert rows['Next step reason'] == current['next_step_reason']
+    assert current['next_step_reason'] == next_step_reason(run)

@@ -120,6 +120,8 @@ def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence:
     errors = []
     evidence = {e['id']: e for e in run['evidence']}
     amendments = {a['id']: a for a in run['amendments']}
+    current_sources = {evidence[eid]['source_id'] for amendment in amendments.values()
+                       for eid in amendment.get('evidence_ids', []) if eid in evidence}
     ids = [c.amendment_id for c in output.clauses]
     if len(ids) != len(set(ids)) or set(ids) != set(amendments):
         errors.append('Return exactly one assessment per actual amendment, including tracker discrepancies.')
@@ -216,9 +218,8 @@ def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence:
             if not clause.fallback_id:
                 errors.append(f'{prefix}: name the exact fallback ID or G4 relied on.')
             elif clause.fallback_id == 'G4':
-                amendment_ids = set(amendments[prefix].get('evidence_ids', []))
                 supporting = [c for c in clause.citations if c.evidence_id in evidence
-                              and c.evidence_id not in amendment_ids
+                              and evidence[c.evidence_id]['source_id'] not in current_sources
                               and evidence[c.evidence_id]['kind'] in {'pdf', 'pdf_scanned', 'docx', 'image'}]
                 if not clause.conditions or not supporting:
                     errors.append(f'{prefix}: prior concession needs cited agreement evidence and applicability conditions.')

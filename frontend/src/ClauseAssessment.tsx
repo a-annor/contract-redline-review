@@ -38,9 +38,7 @@ function relatedClausePassage(sources: Evidence[], clause: string) {
     }
     if (
       source.kind === "docx" &&
-      source.locator
-        .toLowerCase()
-        .startsWith(`clause ${clause.toLowerCase()},`)
+      source.locator.toLowerCase().startsWith(`clause ${clause.toLowerCase()},`)
     ) {
       return { source, quote: undefined };
     }
@@ -51,12 +49,16 @@ export function ClauseAssessment({
   result,
   draft = false,
   heading,
+  reasoningLabel = "Reasoning",
+  recommendationLabel = "Recommendation",
   run,
   showEvidence,
 }: {
   result?: Assessment;
   draft?: boolean;
   heading?: string | null;
+  reasoningLabel?: string;
+  recommendationLabel?: string;
   run: RunDetail;
   showEvidence: (id: string, quote?: string) => void;
 }) {
@@ -141,20 +143,20 @@ export function ClauseAssessment({
       )}
       {!result ? (
         <div className="assessment-row">
-          <span className="assessment-row-label">Reasoning</span>
+          <span className="assessment-row-label">{reasoningLabel}</span>
           <p className="assessment-row-value">No assessment yet.</p>
         </div>
       ) : (
         <>
           <p className="assessment-copy">{result.actual_change}</p>
           <div className="assessment-row">
-            <span className="assessment-row-label">Recommendation</span>
+            <span className="assessment-row-label">{recommendationLabel}</span>
             <div className="assessment-row-value">
               <Pill value={result.recommendation} />
             </div>
           </div>
           <div className="assessment-row">
-            <span className="assessment-row-label">Reasoning</span>
+            <span className="assessment-row-label">{reasoningLabel}</span>
             <p className="assessment-row-value clause-text">
               {reasoning}
               <InlineCitations
@@ -243,7 +245,9 @@ export function ClauseAssessment({
           )}
           {result.counter_language && (
             <div className="assessment-row">
-              <span className="assessment-row-label">Counter-language</span>
+              <span className="assessment-row-label">
+                Proposed counter-language
+              </span>
               <div className="assessment-row-value">
                 <p className="clause-text">{result.counter_language}</p>
                 <small className="source-note">

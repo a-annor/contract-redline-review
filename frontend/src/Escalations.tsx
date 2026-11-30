@@ -25,6 +25,7 @@ export function Escalations({
   showEvidence,
   documentCoveredEvidenceIds,
   focusedEscalationId,
+  openClause,
 }: {
   run: RunDetail;
   actor: Actor;
@@ -34,6 +35,7 @@ export function Escalations({
   showEvidence: (id: string, quote?: string, wholeDocument?: boolean) => void;
   documentCoveredEvidenceIds: string[];
   focusedEscalationId?: string | null;
+  openClause: (id: string) => void;
 }) {
   useEffect(() => {
     if (focusedEscalationId)
@@ -86,7 +88,8 @@ export function Escalations({
               {isCurrent(submission) ? "Submitted" : "Superseded"}
             </Pill>
           </div>
-          {submission.review_decision?.reason &&
+          {actor.role === "CC" &&
+            submission.review_decision?.reason &&
             !submission.clauses.some((clause) => clause.counsel_comment) && (
               <div className="context-section">
                 <h3>Counsel’s reason for escalation</h3>
@@ -141,43 +144,65 @@ export function Escalations({
             const evidenceHintId = `escalation-evidence-${submission.id}-${clause.amendment_id}`;
             return (
               <div className="context-section" key={clause.amendment_id}>
-                <h3>Clause {clause.clause_ref}</h3>
-                <p>
-                  <strong>Submitted wording</strong>
-                </p>
-                <p className="clause-text">
-                  {clause.terms}
-                  {termsSource && (
-                    <InlineCitations
+                <h3>
+                  {current &&
+                  run.clauses.some(
+                    (item) => item.amendment.id === clause.amendment_id,
+                  ) ? (
+                    <button
+                      type="button"
+                      className="text-button clause-decision-link"
+                      onClick={() => openClause(clause.amendment_id)}
+                    >
+                      Clause {clause.clause_ref}
+                    </button>
+                  ) : (
+                    <>Clause {clause.clause_ref}</>
+                  )}
+                </h3>
+                {actor.role === "CC" && (
+                  <>
+                    <p>
+                      <strong>Submitted wording</strong>
+                    </p>
+                    <p className="clause-text">
+                      {clause.terms}
+                      {termsSource && (
+                        <InlineCitations
+                          run={run}
+                          citations={[
+                            {
+                              evidence_id: termsSource.id,
+                              quote: clause.terms,
+                            },
+                          ]}
+                          showEvidence={showEvidence}
+                        />
+                      )}
+                    </p>
+                    <p className="escalation-reason-label">
+                      <strong>
+                        {clause.counsel_comment
+                          ? "Commercial Counsel’s comment"
+                          : "Escalation rationale"}
+                      </strong>
+                    </p>
+                    <p className="clause-text">
+                      {note}
+                      <InlineCitations
+                        run={run}
+                        citations={policyBasis}
+                        showEvidence={showEvidence}
+                      />
+                    </p>
+                    <EvidenceDocuments
                       run={run}
-                      citations={[
-                        { evidence_id: termsSource.id, quote: clause.terms },
-                      ]}
+                      evidenceIds={requiredEvidenceIds}
+                      documentCoveredEvidenceIds={documentCoveredEvidenceIds}
                       showEvidence={showEvidence}
                     />
-                  )}
-                </p>
-                <p className="escalation-reason-label">
-                  <strong>
-                    {clause.counsel_comment
-                      ? "Commercial Counsel’s comment"
-                      : "Escalation rationale"}
-                  </strong>
-                </p>
-                <p className="clause-text">
-                  {note}
-                  <InlineCitations
-                    run={run}
-                    citations={policyBasis}
-                    showEvidence={showEvidence}
-                  />
-                </p>
-                <EvidenceDocuments
-                  run={run}
-                  evidenceIds={requiredEvidenceIds}
-                  documentCoveredEvidenceIds={documentCoveredEvidenceIds}
-                  showEvidence={showEvidence}
-                />
+                  </>
+                )}
                 <div>
                   {clause.roles.map((role) => (
                     <span className="role-chip" key={role}>
