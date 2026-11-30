@@ -405,7 +405,7 @@ def create_app(settings: Settings | None = None):
                         clause['amendment_id']: clause['counsel_comment']
                         for clause in submissions[-1]['clauses'] if 'counsel_comment' in clause
                     }
-                    if submitted_comments != request.escalation_comments:
+                    if request.escalation_comments is not None and submitted_comments != request.escalation_comments:
                         raise workflow.WorkflowError('This escalation was already submitted. Open it to see the recorded comments.')
                 return  # The same save was already recorded.
 
@@ -420,10 +420,8 @@ def create_app(settings: Settings | None = None):
             if blockers:
                 raise workflow.WorkflowError(' '.join(blockers))
             suggested_step = workflow.next_step(run)
-            if request.action != 'negotiate' and request.action != suggested_step:
-                raise workflow.WorkflowError('Choose a next step available for the current review.')
-            if request.action != suggested_step and request.reason is None:
-                raise workflow.WorkflowError('Add a comment explaining your change to the next step.')
+            if request.action != suggested_step:
+                raise workflow.WorkflowError('The next step follows the clause decisions. Check the current review before saving.')
             if request.summary_text is not None and (
                     run['summary']['stale'] or run['summary']['text'] != request.summary_text):
                 update_summary(run, request.summary_text)

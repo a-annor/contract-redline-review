@@ -175,7 +175,7 @@ class EvidenceView(ReviewAction):
     whole_document: bool = False
 
 class EscalationSubmission(ReviewAction):
-    escalation_comments: dict[str, ReviewComment] = Field(default_factory=dict)
+    escalation_comments: dict[str, ReviewComment] | None = None
 
 class ReviewCompletion(EscalationSubmission):
     action: Literal['negotiate', 'escalate', 'ready_to_sign']

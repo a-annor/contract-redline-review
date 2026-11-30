@@ -30,7 +30,7 @@ export function Escalations({
   actor: Actor;
   busy: boolean;
   mutate: Mutate;
-  submit: (comments: Record<string, string>) => Promise<void>;
+  submit: () => Promise<void>;
   showEvidence: (id: string, quote?: string, wholeDocument?: boolean) => void;
   documentCoveredEvidenceIds: string[];
   focusedEscalationId?: string | null;
@@ -231,15 +231,12 @@ export function Escalations({
       {confirmSubmit && (
         <ReviewConfirmationDialog
           key={run.version}
-          clauses={run.clauses.filter(
-            (clause) => clause.effective_action === "escalate",
-          )}
           submitOnly
           busy={busy}
           canConfirm={canSubmit}
           close={closeSubmit}
-          confirm={async (comments) => {
-            await submit(comments);
+          confirm={async () => {
+            await submit();
             setConfirmSubmit(false);
           }}
         />

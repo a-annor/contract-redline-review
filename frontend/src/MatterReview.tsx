@@ -302,13 +302,8 @@ export function MatterReview({
         mutate={mutate}
         showEvidence={showEvidence}
         documentCoveredEvidenceIds={documentCoverage}
-        submit={async (comments) => {
-          await mutate(
-            "/escalations",
-            { escalation_comments: comments },
-            "POST",
-            false,
-          );
+        submit={async () => {
+          await mutate("/escalations", {}, "POST", false);
           setNotice(
             "The reviewed terms were submitted for the required sign-offs.",
           );
@@ -603,14 +598,13 @@ export function MatterReview({
               false,
             );
           }}
-          completeReview={(decision, summary, escalationComments) =>
+          completeReview={(action, summary, submitEscalation) =>
             mutate(
               "/complete",
               {
-                ...decision,
+                action,
                 expected_summary_text: summary,
-                submit_escalation: escalationComments !== null,
-                escalation_comments: escalationComments ?? {},
+                submit_escalation: submitEscalation,
               },
               "POST",
               false,
@@ -765,7 +759,6 @@ export function MatterReview({
       {override && (
         <OverrideDialog
           clause={override}
-          reviewCompleted={run.reviewed}
           hasCurrentEscalation={run.escalations.some(
             (submission) =>
               !submission.stale && submission.version === run.version,

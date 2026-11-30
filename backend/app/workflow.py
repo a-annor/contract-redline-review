@@ -246,13 +246,17 @@ def current_review_decision(run):
     return decision if decision and decision.get('version') == run['version'] else None
 
 
+def _cited_escalation_roles(assessment, escalation_routes):
+    routes = {tuple(escalation_routes[ref]) for ref in assessment['policy_refs']
+              if (ref.startswith('PB-') or ref == 'G9') and escalation_routes.get(ref)}
+    return list(next(iter(routes))) if len(routes) == 1 else []
+
+
 def _conditional_approval_roles(assessment, escalation_routes):
     if (assessment['recommendation'] != 'counter' or assessment['classification'] != 'outside_playbook'
             or assessment['hard_line']):
         return []
-    routes = {tuple(escalation_routes[ref]) for ref in assessment['policy_refs']
-              if (ref.startswith('PB-') or ref == 'G9') and escalation_routes.get(ref)}
-    return list(next(iter(routes))) if len(routes) == 1 else []
+    return _cited_escalation_roles(assessment, escalation_routes)
 
 
 def detail(run, store):
@@ -355,13 +359,19 @@ def override_clause(run, amendment_id, update):
             raise WorkflowError('Resolve policy eligibility or uncertainty before acceptance; use counter or escalation.')
         if any(i['blocking'] for i in run['issues']):
             raise WorkflowError('Missing material evidence prevents acceptance.')
-    if update.recommendation == 'counter' and not (update.counter_language or '').strip():
-        raise WorkflowError('Provide the proposed counter-language.')
-    roles = policy_catalog(run['evidence'])['roles']
-    if update.recommendation == 'escalate' and (not update.approval_roles or any(r not in roles or r == 'CC' for r in update.approval_roles)):
-        raise WorkflowError('Select the named specialist roles required by the playbook.')
+    roles = update.approval_roles
+    wording = (update.counter_language or '').strip() or None
+    if update.recommendation == 'escalate':
+        policy = policy_catalog(run['evidence'])
+        fallback = policy['fallbacks'].get(old.get('fallback_id'), {})
+        specialist_roles = [role for role in fallback.get('roles', []) if role != 'CC']
+        roles = roles or old['approval_roles'] or specialist_roles or _cited_escalation_roles(old, policy['escalation_routes'])
+        if not roles or any(role not in policy['roles'] or role == 'CC' for role in roles):
+            raise WorkflowError('The cited playbook rules do not identify the sign-off route for these terms.')
+        if old['recommendation'] == 'escalate' and 'counter_language' not in update.model_fields_set:
+            wording = old['counter_language']
     candidate = {**new, 'recommendation': update.recommendation, 'rationale': update.rationale.strip(),
-                 'counter_language': update.counter_language, 'approval_roles': update.approval_roles}
+                 'counter_language': wording, 'approval_roles': roles}
     # Overrides share the same source/authority checks as model proposals.
     from .models import AssessmentOutput
     from .policy import validate_assessment
@@ -371,7 +381,7 @@ def override_clause(run, amendment_id, update):
         'cover_note_citations': run.get('cover_note_citations', []),
         'cover_note_findings': run.get('cover_note_findings', []),
     })
-    errors = validate_assessment(output, run)
+    errors = validate_assessment(output, run, counsel_override_id=amendment_id)
     relevant = [e for e in errors if e.startswith(amendment_id + ':') or 'Unknown evidence' in e or 'Quote does not match' in e]
     if relevant:
         raise WorkflowError(' '.join(relevant))
@@ -406,11 +416,14 @@ def submit_escalation(run, actor_id, comments=None):
             continue
         if assessment['hard_line'] or assessment['classification'] == 'non_negotiable':
             raise WorkflowError('Hard lines cannot be submitted for waiver.')
-        clauses.append({'amendment_id': clause['amendment']['id'], 'clause_ref': clause['amendment']['clause_ref'],
+        packet = {'amendment_id': clause['amendment']['id'], 'clause_ref': clause['amendment']['clause_ref'],
             'terms': assessment['counter_language'] or clause['amendment']['proposed_text'],
             'roles': assessment['approval_roles'], 'rationale': assessment['rationale'],
             'citations': deepcopy(assessment['citations']), 'assessment': deepcopy(assessment),
-            'source_versions': {e['source_id']: e['source_hash'] for e in run['evidence']}, 'decisions': {}})
+            'source_versions': {e['source_id']: e['source_hash'] for e in run['evidence']}, 'decisions': {}}
+        if comment := clause.get('counsel_comment'):
+            packet['counsel_comment'] = comment
+        clauses.append(packet)
     if not clauses:
         raise WorkflowError('No terms currently require escalation.')
     if comments is not None:

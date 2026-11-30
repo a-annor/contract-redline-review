@@ -65,7 +65,7 @@ def test_direct_http_calls_cannot_bypass_review_gate(api):
 @pytest.mark.parametrize('previous_draft', ['', 'An older Sales update.'])
 def test_save_review_records_decision_comment_and_sales_update_together(api, previous_draft):
     client, app, _ = api
-    run = seed(app)
+    run = seed(app, action='counter', classification='outside_playbook', policy_ref='PB-01')
     store = app.state.store
     run['summary'].update(text=previous_draft, stale=True)
     store.save(run)
@@ -191,25 +191,47 @@ def test_save_and_submit_freezes_review_and_routes_one_packet(api):
     assert client.get('/api/decisions?actor_id=hcl-demo').json()['decisions'] == []
 
 
-def test_save_for_negotiation_leaves_escalation_unsent(api):
+def test_save_review_rejects_a_next_step_that_differs_from_clause_decisions(api):
     client, app, _ = api
     run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
     finish_review(run)
     run['reviewed'] = False
-    run['summary'].update(accepted=True, accepted_next_step='negotiate')
+    run['summary'].update(accepted=True)
     app.state.store.save(run)
     url = f'/api/runs/{run["id"]}/complete'
     body = request_body(run, action='negotiate', reason='Negotiate before seeking sign-off.',
                         expected_summary_text=run['summary']['text'])
     assert client.post(url, json={**body, 'submit_escalation':True}).status_code == 409
-    missing_comment = client.post(url, json={key: value for key, value in body.items() if key != 'reason'})
-    assert missing_comment.status_code == 409
-    assert 'Add a comment' in missing_comment.json()['detail']
-    assert not app.state.store.get(run['id'])['reviewed']
-    saved = client.post(url, json=body)
-    assert saved.status_code == 200 and saved.json()['reviewed']
-    assert not saved.json()['escalations']
+    blocked = client.post(url, json=body)
+    assert blocked.status_code == 409
+    assert 'next step follows the clause decisions' in blocked.json()['detail']
+    saved = app.state.store.get(run['id'])
+    assert not saved['reviewed'] and not saved['escalations']
     assert client.get('/api/decisions?actor_id=gc-demo').json()['decisions'] == []
+
+
+def test_save_and_submit_reuses_the_saved_clause_comment(api):
+    client, app, _ = api
+    run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    url = f'/api/runs/{run["id"]}'
+    overridden = client.patch(f'{url}/clauses/new-amendment', json=request_body(
+        run, recommendation='escalate', rationale='Please review the proposed cap.',
+    ))
+    assert overridden.status_code == 200
+    run = app.state.store.get(run['id'])
+    finish_review(run)
+    run['reviewed'] = False
+    run['summary'].update(stale=False, accepted=True, accepted_next_step='escalate')
+    app.state.store.save(run)
+    body = request_body(run, action='escalate', expected_summary_text=run['summary']['text'], submit_escalation=True)
+    first = client.post(f'{url}/complete', json=body)
+    assert first.status_code == 200
+    packet, = first.json()['escalations']
+    assert packet['clauses'][0]['counsel_comment'] == 'Please review the proposed cap.'
+    assert packet['clauses'][0]['roles'] == ['GC']
+    repeated = client.post(f'{url}/complete', json=body)
+    assert repeated.status_code == 200
+    assert repeated.json()['escalations'] == [packet]
 
 
 @pytest.mark.parametrize('summary_change', ['stale', 'unaccepted', 'rewritten', 'different_next_step'])
@@ -901,7 +923,7 @@ def test_returned_matter_requires_a_comment_and_cannot_bypass_review(api, decisi
     finish_review(run)
     app.state.store.save(run)
     endpoint = f'/api/runs/{run["id"]}/escalations'
-    assert client.post(endpoint, json=request_body(run)).status_code == 409
+    assert client.post(endpoint, json=request_body(run, escalation_comments={})).status_code == 409
     submitted = client.post(endpoint, json=request_body(
         run, escalation_comments={'new-amendment':'Please review the proposed exception.'},
     ))

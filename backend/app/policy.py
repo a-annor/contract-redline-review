@@ -115,7 +115,8 @@ def effective_volume(matter: dict, output: AssessmentOutput, evidence: dict | No
     return None
 
 
-def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence: list[dict] | None = None) -> list[str]:
+def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence: list[dict] | None = None,
+                        counsel_override_id: str | None = None) -> list[str]:
     errors = []
     evidence = {e['id']: e for e in run['evidence']}
     amendments = {a['id']: a for a in run['amendments']}
@@ -170,7 +171,7 @@ def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence:
                 errors.append(f'{prefix}: cite the policy passage for {ref}.')
         if not clause.policy_refs:
             errors.append(f'{prefix}: identify the applicable policy rule.')
-        if clause.recommendation == 'counter' and not clause.counter_language:
+        if clause.recommendation == 'counter' and not clause.counter_language and prefix != counsel_override_id:
             errors.append(f'{prefix}: a counter needs proposed wording grounded in policy or baseline.')
         if clause.recommendation == 'escalate' and not clause.approval_roles:
             errors.append(f'{prefix}: identify named escalation roles.')

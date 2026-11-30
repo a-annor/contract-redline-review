@@ -171,9 +171,10 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     finish_review(run)
     original = deepcopy(run['clauses'][0]['original_assessment'])
     old,new = override_clause(run,'new-amendment',ClauseUpdate(expected_version=1,
-        recommendation='counter',rationale='Use the standard wording.',counter_language='Original wording.'))
+        recommendation='counter',rationale='Use the standard wording.'))
     assert old['recommendation'] == 'accept'
     assert new['recommendation'] == 'counter'
+    assert new['counter_language'] is None
     assert run['clauses'][0]['original_assessment'] == original
     assert run['clauses'][0]['counsel_comment'] == 'Use the standard wording.'
     assert not run['reviewed']
@@ -210,6 +211,17 @@ def test_override_cannot_change_to_a_wrong_but_existing_escalation_role(tmp_path
     with pytest.raises(WorkflowError):
         override_clause(run,'new-amendment',ClauseUpdate(expected_version=1,
             recommendation='escalate',rationale='Use a different team.',approval_roles=['HIS']))
+
+
+@pytest.mark.parametrize(('policy_ref', 'roles'), [('PB-01', ['GC']), ('PB-06', ['CR', 'FIN'])])
+def test_override_to_escalate_uses_the_cited_route(tmp_path, policy_ref, roles):
+    run = ready_run(Store(tmp_path / 'reviews.sqlite3'), action='counter',
+                    classification='outside_playbook', policy_ref=policy_ref)
+    run['clauses'][0]['assessment']['counter_language'] = 'An alternative for negotiation.'
+    _, new = override_clause(run, 'new-amendment', ClauseUpdate(expected_version=1,
+        recommendation='escalate', rationale='The merchant insists on its proposed wording.'))
+    assert new['approval_roles'] == roles
+    assert new['counter_language'] is None
 
 
 def test_identified_hard_line_cannot_be_waived_through_override(tmp_path):

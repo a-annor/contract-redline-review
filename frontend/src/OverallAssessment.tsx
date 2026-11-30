@@ -1,17 +1,10 @@
 import { useCallback, useState, type ReactNode } from "react";
-import type { ReviewDecision, ReviewDecisionAction, RunDetail } from "./types";
+import type { ReviewDecisionAction, RunDetail } from "./types";
 import { hasClauseOverride } from "./ClauseAssessment";
 import { ClauseDecisionTable } from "./ClauseDecisionTable";
 import { DealSummary } from "./DealSummary";
 import { ReviewConfirmationDialog } from "./ReviewDialogs";
-import { humanize, Icon, Pill, Select } from "./ui";
-
-const decisionOptions: ReviewDecisionAction[] = [
-  "negotiate",
-  "escalate",
-  "ready_to_sign",
-];
-type Decision = Pick<ReviewDecision, "action" | "reason">;
+import { humanize, Icon, Pill } from "./ui";
 
 function decisionHint(
   run: RunDetail,
@@ -54,23 +47,19 @@ export function OverallAssessment({
     nextStep: ReviewDecisionAction | null,
   ) => Promise<RunDetail>;
   completeReview: (
-    decision: Decision,
+    action: ReviewDecisionAction,
     summary: string,
-    escalationComments: Record<string, string> | null,
+    submitEscalation: boolean,
   ) => Promise<RunDetail>;
   openClause: (id: string) => void;
   showEvidence: (id: string) => void;
   exportButton: ReactNode;
 }) {
-  const [selectedAction, setSelectedAction] =
-    useState<ReviewDecisionAction | null>(null);
-  const [editingNextStep, setEditingNextStep] = useState(false);
-  const [comment, setComment] = useState("");
   const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState<{
-    decision: Decision;
+    action: ReviewDecisionAction;
     summary: string;
   } | null>(null);
   const closeConfirmation = useCallback(() => {
@@ -81,24 +70,7 @@ export function OverallAssessment({
   const hasAssessment = run.status === "ready" && run.clauses.length > 0;
   const allConfirmed =
     hasAssessment && run.progress.confirmed === run.progress.total;
-  const suggestedStep = allConfirmed ? run.next_step : null;
-  const canChoose = (option: ReviewDecisionAction) =>
-    allConfirmed && (option === "negotiate" || option === suggestedStep);
-  const hasAlternative =
-    suggestedStep !== null &&
-    decisionOptions.some(
-      (option) => option !== suggestedStep && canChoose(option),
-    );
-  const showStepEditor =
-    allConfirmed &&
-    (suggestedStep === null || (hasAlternative && editingNextStep));
-  const action =
-    selectedAction && canChoose(selectedAction)
-      ? selectedAction
-      : suggestedStep;
-  const isOverride = action !== null && action !== suggestedStep;
-  const decisionReason = isOverride ? comment.trim() : null;
-  const needsComment = isOverride && !decisionReason;
+  const action = allConfirmed ? run.next_step : null;
   const hasCurrentEscalation = run.escalations.some(
     (submission) => !submission.stale && submission.version === run.version,
   );
@@ -106,15 +78,8 @@ export function OverallAssessment({
     run.reviewed && !hasCurrentEscalation && recorded?.action !== run.next_step
       ? recorded
       : null;
-  const draftOverride = !run.reviewed && isOverride;
-  const nextStep = draftOverride
-    ? action
-    : (savedOverride?.action ?? run.next_step);
-  const nextStepStatus = draftOverride
-    ? "Unsaved override"
-    : hasAssessment && !run.reviewed
-      ? "Pending review"
-      : null;
+  const nextStep = savedOverride?.action ?? run.next_step;
+  const nextStepStatus = hasAssessment && !run.reviewed ? "Pending review" : null;
   const nextStepLabel = nextStep
     ? humanize(nextStep)
     : hasAssessment
@@ -122,9 +87,7 @@ export function OverallAssessment({
       : run.matter_status === "failed"
         ? "Unavailable"
         : "Pending";
-  const nextStepReason = draftOverride
-    ? decisionReason || "Add a reason for changing the next step."
-    : (savedOverride?.reason ?? run.next_step_reason);
+  const nextStepReason = savedOverride?.reason ?? run.next_step_reason;
   const changedClauses = run.clauses.filter(hasClauseOverride);
   const editable = isCounsel && run.matter_status !== "signed";
   const locked =
@@ -141,19 +104,18 @@ export function OverallAssessment({
       action !== acceptedNextStep);
   const summaryPending =
     !summaryAccepted || summaryNeedsReview || summaryDraft !== null;
-  const hint = decisionHint(run, hasAssessment, summaryPending);
   const archivedEscalation = Boolean(run.archived && action === "escalate");
   const reviewHint = archivedEscalation
     ? "Restore the matter before submitting an escalation."
-    : hint;
-  const hintId = reviewHint ? "review-decision-hint" : undefined;
+    : allConfirmed && action === null
+      ? "Resolve the remaining clause decisions before saving."
+      : decisionHint(run, hasAssessment, summaryPending);
   const summaryText = summaryDraft ?? run.summary.text;
   const canSave =
     !run.reviewed &&
     !locked &&
     !archivedEscalation &&
     !summaryPending &&
-    !needsComment &&
     action !== null;
   const canAcceptSummary =
     editable && hasAssessment && !busy && Boolean(summaryText.trim());
@@ -169,20 +131,19 @@ export function OverallAssessment({
     }
   };
 
-  const submitEscalation = confirmation?.decision.action === "escalate";
+  const submitEscalation = confirmation?.action === "escalate";
   const matchesConfirmation =
     confirmation &&
-    confirmation.decision.action === action &&
-    confirmation.decision.reason === decisionReason &&
+    confirmation.action === action &&
     confirmation.summary === run.summary.text.trim();
 
-  const saveReview = async (comments: Record<string, string>) => {
+  const saveReview = async () => {
     if (!canSave || !confirmation || !matchesConfirmation) return;
     setNotice("");
     await completeReview(
-      confirmation.decision,
+      confirmation.action,
       confirmation.summary,
-      submitEscalation ? comments : null,
+      submitEscalation,
     );
     setConfirmation(null);
     setNotice(
@@ -199,7 +160,7 @@ export function OverallAssessment({
           event.preventDefault();
           if (canSave && action) {
             setConfirmation({
-              decision: { action, reason: decisionReason },
+              action,
               summary: run.summary.text.trim(),
             });
           }
@@ -228,8 +189,9 @@ export function OverallAssessment({
                       {original_assessment.recommendation !==
                       assessment.recommendation
                         ? `Changed from ${humanize(original_assessment.recommendation)} to ${humanize(assessment.recommendation)}.`
-                        : (original_assessment.counter_language ?? "") !==
-                            (assessment.counter_language ?? "")
+                        : assessment.counter_language &&
+                            original_assessment.counter_language !==
+                              assessment.counter_language
                           ? "Updated the counter-language."
                           : "Updated the assessment."}{" "}
                       {assessment.rationale}
@@ -253,30 +215,6 @@ export function OverallAssessment({
               <ClauseDecisionTable run={run} openClause={openClause} />
               {!run.reviewed && (
                 <>
-                  {editable && hasAlternative && (
-                    <div className="matter-suggestion">
-                      <button
-                        className="button secondary small"
-                        type="button"
-                        disabled={locked}
-                        aria-expanded={editingNextStep}
-                        aria-controls={
-                          showStepEditor ? "review-next-step-editor" : undefined
-                        }
-                        onClick={() => {
-                          if (editingNextStep) {
-                            setSelectedAction(null);
-                            setComment("");
-                          }
-                          setEditingNextStep(!editingNextStep);
-                        }}
-                      >
-                        {editingNextStep
-                          ? "Cancel override"
-                          : "Override next step"}
-                      </button>
-                    </div>
-                  )}
                   <p
                     id="review-decision-hint"
                     className="matter-decision-hint"
@@ -292,50 +230,6 @@ export function OverallAssessment({
                       {run.progress.confirmed} of {run.progress.total} clauses
                       confirmed
                     </p>
-                  )}
-                  {showStepEditor && (
-                    <div
-                      className="matter-decision-form"
-                      id="review-next-step-editor"
-                    >
-                      <div className="form-field">
-                        <label htmlFor="review-next-step">
-                          Choose a review action
-                        </label>
-                        <Select
-                          id="review-next-step"
-                          label="Choose a review action"
-                          describedBy={hintId}
-                          value={action ?? ""}
-                          placeholder="Choose a next step"
-                          disabled={locked}
-                          options={decisionOptions.map((option) => ({
-                            value: option,
-                            label: humanize(option),
-                            disabled: !canChoose(option),
-                          }))}
-                          onChange={(value) =>
-                            setSelectedAction(value as ReviewDecisionAction)
-                          }
-                        />
-                      </div>
-                      {isOverride && (
-                        <div className="form-field">
-                          <label htmlFor="review-decision-comment">
-                            Reason for override (mandatory)
-                          </label>
-                          <textarea
-                            id="review-decision-comment"
-                            value={comment}
-                            onChange={(event) => setComment(event.target.value)}
-                            rows={3}
-                            maxLength={2000}
-                            required
-                            disabled={locked}
-                          />
-                        </div>
-                      )}
-                    </div>
                   )}
                 </>
               )}
@@ -394,13 +288,7 @@ export function OverallAssessment({
       </form>
       {confirmation && (
         <ReviewConfirmationDialog
-          clauses={
-            submitEscalation
-              ? run.clauses.filter(
-                  (clause) => clause.effective_action === "escalate",
-                )
-              : undefined
-          }
+          sendEscalation={submitEscalation}
           busy={busy}
           canConfirm={Boolean(canSave && matchesConfirmation)}
           close={closeConfirmation}

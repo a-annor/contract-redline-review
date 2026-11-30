@@ -71,8 +71,7 @@ flowchart TD
     gate -->|Yes| next{"Counsel reviews the suggested next step"}
     next -->|ready_to_sign| sign["Confirm save, then communicate readiness"]
     next -->|negotiate| negotiate["Confirm save, then prepare counter-positions"]
-    next -->|escalate| escalation["Review or edit each clause comment"]
-    escalation --> submit["Confirm save and submit frozen terms and comments"]
+    next -->|escalate| submit["Confirm save and submit frozen terms and saved comments"]
     submit --> decision["Named roles record Accept, Decline or Return"]
     decision --> actions["Update outstanding actions and contractual position"]
     actions --> changed{"Terms or assessments changed?"}
@@ -163,8 +162,8 @@ Confirm structured-output support, quota and provider data terms during setup. E
 | Validate | Identify incomplete or unsupported output. | Resolve short evidence IDs and selected policy rules to exact source passages. Check amendment coverage, policy routing and numerical conditions. When the matter is batched, recheck combined findings for conflicts before making the review available. |
 | Consolidate | Produce a consistent matter position. | Aggregate clause actions using playbook rules and identify all required escalation roles. Generate the 3–5 sentence Sales summary from validated findings, with links to supporting assessments. |
 | User review | Verify evidence and decide the position. | Show material issues first and group routine edits while retaining explicit clause confirmation. Citation clicks open source passages and record evidence views; overrides require reasons and preserve the AI proposal. |
-| Review decision | Link each clause to its confirmation, decision and any approvers. | Show one next step with its reason and any counsel changes. Include the main counter-positions alongside outstanding sign-offs. Keep longer counter wording in the clause detail. Label the next step Pending review until saved. Preserve the original AI assessment and open the selector for an override or unresolved outcome. Keep Sales follow-up with its cited finding. |
-| Save review | Save counsel’s next step and accepted summary after a short confirmation. | If escalating, reuse or edit a comment for each clause. Verity freezes the wording, comment and evidence for the reviewer. Require a reason when counsel changes the suggested next step. |
+| Review decision | Link each clause to its confirmation, decision and any approvers. | Show the next step derived from the clause decisions, its reason and any counsel changes. Clause overrides take a recommendation and a comment. Preserve the original AI assessment and keep Sales follow-up with its cited finding. |
+| Save review | Save the next step and accepted summary after a short confirmation. | If escalating, send to the applicable sign-off roles and freeze the submitted terms, any saved clause comments and evidence for the reviewer. |
 | Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show the assigned roles, exact terms, reason and citations. Reviewers can inspect sources at their discretion and accept, decline or return frozen terms with a mandatory comment. All named roles must accept before counsel can record a signature, with ordinary review blockers still enforced. Prevent self-approval and hard-line waivers. |
 | Update and export | Keep outputs aligned with human decisions. | Recompute the position after overrides and escalation outcomes. Changed terms invalidate affected review/sign-off state. Keep user edits and mark the summary for review. Excel is available after user review, including pending escalations. |
 | Record history | Explain what happened during the run. | Persist user actions (views, confirmations, overrides, submissions and decisions) and automated events (extraction, model/version, validation, retries, duration and cost where available), linked by run ID. Show a readable timeline; do not store private model reasoning. |
