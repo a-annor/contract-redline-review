@@ -92,12 +92,14 @@ export function ClauseDetail({
         result={result}
         heading={changed ? "Current assessment" : undefined}
         reasoningLabel={
-          changed && !isCounsel ? "Commercial Counsel’s comment" : undefined
+          !isCounsel && changed && result.rationale.trim()
+            ? "Commercial Counsel’s comment"
+            : undefined
         }
         run={run}
         showEvidence={showEvidence}
       />
-      {changed && isCounsel && (
+      {changed && (
         <details className="revision-details">
           <summary>Original AI assessment</summary>
           <ClauseAssessment

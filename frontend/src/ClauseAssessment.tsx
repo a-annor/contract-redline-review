@@ -243,7 +243,9 @@ export function ClauseAssessment({
           )}
           {result.counter_language && (
             <div className="assessment-row">
-              <span className="assessment-row-label">Counter-language</span>
+              <span className="assessment-row-label">
+                Proposed counter-language
+              </span>
               <div className="assessment-row-value">
                 <p className="clause-text">{result.counter_language}</p>
                 <small className="source-note">
