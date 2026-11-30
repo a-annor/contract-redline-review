@@ -38,9 +38,7 @@ function relatedClausePassage(sources: Evidence[], clause: string) {
     }
     if (
       source.kind === "docx" &&
-      source.locator
-        .toLowerCase()
-        .startsWith(`clause ${clause.toLowerCase()},`)
+      source.locator.toLowerCase().startsWith(`clause ${clause.toLowerCase()},`)
     ) {
       return { source, quote: undefined };
     }
@@ -51,12 +49,14 @@ export function ClauseAssessment({
   result,
   draft = false,
   heading,
+  reasoningLabel = "Reasoning",
   run,
   showEvidence,
 }: {
   result?: Assessment;
   draft?: boolean;
   heading?: string | null;
+  reasoningLabel?: string;
   run: RunDetail;
   showEvidence: (id: string, quote?: string) => void;
 }) {
@@ -141,7 +141,7 @@ export function ClauseAssessment({
       )}
       {!result ? (
         <div className="assessment-row">
-          <span className="assessment-row-label">Reasoning</span>
+          <span className="assessment-row-label">{reasoningLabel}</span>
           <p className="assessment-row-value">No assessment yet.</p>
         </div>
       ) : (
@@ -154,7 +154,7 @@ export function ClauseAssessment({
             </div>
           </div>
           <div className="assessment-row">
-            <span className="assessment-row-label">Reasoning</span>
+            <span className="assessment-row-label">{reasoningLabel}</span>
             <p className="assessment-row-value clause-text">
               {reasoning}
               <InlineCitations

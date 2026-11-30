@@ -81,13 +81,23 @@ export function ClauseDetail({
           </ul>
         </div>
       )}
+      {changed && !isCounsel && (
+        <p className="source-note">
+          {clause.original_assessment.recommendation !== result.recommendation
+            ? `Commercial Counsel changed the recommendation from ${humanize(clause.original_assessment.recommendation)} to ${humanize(result.recommendation)}.`
+            : "Commercial Counsel updated the assessment and kept the recommendation."}
+        </p>
+      )}
       <ClauseAssessment
         result={result}
         heading={changed ? "Current assessment" : undefined}
+        reasoningLabel={
+          changed && !isCounsel ? "Commercial Counsel’s comment" : undefined
+        }
         run={run}
         showEvidence={showEvidence}
       />
-      {changed && (
+      {changed && isCounsel && (
         <details className="revision-details">
           <summary>Original AI assessment</summary>
           <ClauseAssessment
