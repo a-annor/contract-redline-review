@@ -91,6 +91,7 @@ export function ClauseDetail({
       <ClauseAssessment
         result={result}
         heading={changed ? "Current assessment" : undefined}
+        recommendationLabel={isCounsel ? "Recommendation" : "Decision"}
         reasoningLabel={
           !isCounsel && changed && result.rationale.trim()
             ? "Commercial Counsel’s comment"

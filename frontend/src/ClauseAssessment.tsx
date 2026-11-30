@@ -50,6 +50,7 @@ export function ClauseAssessment({
   draft = false,
   heading,
   reasoningLabel = "Reasoning",
+  recommendationLabel = "Recommendation",
   run,
   showEvidence,
 }: {
@@ -57,6 +58,7 @@ export function ClauseAssessment({
   draft?: boolean;
   heading?: string | null;
   reasoningLabel?: string;
+  recommendationLabel?: string;
   run: RunDetail;
   showEvidence: (id: string, quote?: string) => void;
 }) {
@@ -148,7 +150,7 @@ export function ClauseAssessment({
         <>
           <p className="assessment-copy">{result.actual_change}</p>
           <div className="assessment-row">
-            <span className="assessment-row-label">Recommendation</span>
+            <span className="assessment-row-label">{recommendationLabel}</span>
             <div className="assessment-row-value">
               <Pill value={result.recommendation} />
             </div>
