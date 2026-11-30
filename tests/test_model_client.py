@@ -7,61 +7,73 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from google import genai
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Whitespace
 from backend.app import model_client
 from backend.app.config import Settings
-from backend.app.model_client import count_prompt, generate, ModelError
+from backend.app.model_client import generate, ModelError
 
 class Config:
-    state_dir = None
+    root = None
 
     def __init__(self, **overrides):
-        self.values={'provider':'openrouter','key':'local-test-key','model':'vendor/test:free',
+        self.values={'provider':'google','key':'local-test-key','model':'gemma-4-31b-it',
                      'assessment_effort':'high','summary_effort':'low',**overrides}
         self.values.setdefault('summary_model', self.values['model'])
     def model_config(self): return self.values
 
 
-def test_free_model_request_is_bounded_and_has_no_tools(monkeypatch):
-    observed={}
-    def post(url,**kwargs):
-        observed.update(kwargs['json'])
-        return httpx.Response(200,json={'model':'vendor/test:free','choices':[{'message':{'content':'{"text":"Fixture"}'}}], 'usage':{'prompt_tokens':4,'completion_tokens':2}})
-    monkeypatch.setattr(httpx,'post',post)
-    body,trace=generate(Config(),instructions='Fixture',payload={'source':'synthetic'},schema={'type':'object'},task='summary')
-    assert body=={'text':'Fixture'}
-    assert observed['provider']=={'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}
-    assert 'tools' not in observed
-    assert observed['response_format']['type']=='json_schema'
-    assert observed['reasoning']['effort']=='low'
-    assert trace['model']=='vendor/test:free'
-    assert trace['preflight_input_tokens'] > 0
-    assert trace['preflight_count_method'] == 'byte_estimate'
-    assert 'key' not in trace
+@pytest.fixture(autouse=True)
+def local_tokenizer(tmp_path, monkeypatch):
+    # Use the production tokenizer library with a small offline fixture.
+    path = tmp_path / model_client.GEMMA_TOKENIZER_PATH
+    path.parent.mkdir(parents=True)
+    tokenizer = Tokenizer(WordLevel({'[UNK]': 0}, unk_token='[UNK]'))
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.save(str(path))
+    monkeypatch.setattr(Config, 'root', tmp_path)
+    return path
 
 
-def test_gemma_uses_json_mode_with_the_schema_in_the_prompt(monkeypatch):
+def stub_gemma(monkeypatch, generate_content):
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: SimpleNamespace(
+        models=SimpleNamespace(generate_content=generate_content),
+    ))
+
+
+def google_error(status, headers=None):
+    return genai.errors.APIError(status, {'error': {'message': 'Private request details.'}},
+                                 response=httpx.Response(status, headers=headers))
+
+
+def test_google_gemini_uses_native_schema(monkeypatch):
     observed = {}
-    def post(url, **kwargs):
-        observed.update(kwargs['json'])
-        return httpx.Response(200, json={'choices': [{'message': {'content': '{"text":"Fixture"}'}}]})
-    monkeypatch.setattr(httpx, 'post', post)
+    def create(**kwargs):
+        observed.update(kwargs)
+        return SimpleNamespace(output_text='{"text":"Fixture"}')
+
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: SimpleNamespace(
+        interactions=SimpleNamespace(create=create),
+    ))
     schema = {'type': 'object', 'properties': {'text': {'type': 'string'}}, 'required': ['text']}
-    model = 'google/gemma-4-31b-it:free'
+    model = 'gemini-test'
     body, trace = generate(Config(model=model), instructions='Summarise.', payload={'source': 'synthetic'},
                            schema=schema, task='summary')
     assert body == {'text': 'Fixture'}
-    assert observed['response_format'] == {'type': 'json_object'}
-    assert json.loads(observed['messages'][0]['content'].splitlines()[-1]) == schema
-    assert observed['provider'] == {
-        'require_parameters': True, 'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0},
-    }
+    assert observed['response_format'] == {'type': 'text', 'mime_type': 'application/json', 'schema': schema}
+    assert observed['system_instruction'] == 'Summarise.'
+    assert observed['generation_config'] == {'thinking_level': 'low', 'max_output_tokens': 1600}
+    assert 'tools' not in observed
     assert trace['model'] == model
+    assert 'preflight_input_tokens' not in trace
+    assert 'key' not in trace
 
 
 def test_preflight_budget_includes_schema_and_stops_before_provider(monkeypatch):
-    config = Config(model='google/gemma-4-31b-it:free', assessment_token_budget='120')
+    config = Config(assessment_token_budget='120')
     schema = {'type': 'object', 'description': 'Long schema instruction. ' * 40}
-    monkeypatch.setattr(httpx, 'post', lambda *args, **kwargs: pytest.fail('must stop before network'))
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: pytest.fail('must stop before network'))
     with pytest.raises(ModelError, match='configured allowance is 120') as caught:
         generate(config, instructions='Review.', payload={'source': 'Short passage.'},
                  schema=schema, task='assessment')
@@ -69,12 +81,20 @@ def test_preflight_budget_includes_schema_and_stops_before_provider(monkeypatch)
     assert caught.value.retry_delay is None
 
 
-def test_native_schema_is_included_in_preflight_count():
-    plain, _ = count_prompt(None, 'vendor/test:free', 'Review.', 'Short passage.', None)
-    with_schema, method = count_prompt(None, 'vendor/test:free', 'Review.', 'Short passage.',
-                                       {'description': 'One more instruction.'})
-    assert with_schema > plain
-    assert method == 'byte_estimate'
+def test_missing_gemma_tokenizer_reports_setup_before_network(monkeypatch, local_tokenizer):
+    local_tokenizer.unlink()
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: pytest.fail('must stop before network'))
+    with pytest.raises(ModelError, match=r'Run \./scripts/setup\.sh') as caught:
+        generate(Config(), instructions='Review.', payload={}, schema={}, task='assessment')
+    assert caught.value.status == 'needs_configuration'
+
+
+def test_gemini_rejects_limits_that_require_a_local_count(monkeypatch):
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: pytest.fail('must stop before network'))
+    config = Config(model='gemini-test', assessment_token_budget='120')
+    with pytest.raises(ModelError, match='Local token limits require a Gemma 4 model') as caught:
+        generate(config, instructions='Review.', payload={}, schema={}, task='assessment')
+    assert caught.value.status == 'needs_configuration'
 
 
 @pytest.mark.parametrize('task, level, limit', [('assessment', 'high', 16000), ('summary', 'minimal', 1600)])
@@ -108,40 +128,48 @@ def test_google_ai_studio_gemma_uses_generate_content(monkeypatch, task, level, 
     assert trace['provider'] == 'google'
     assert trace['model'] == model
     assert trace['reasoning_effort'] == level
+    assert trace['preflight_input_tokens'] > 0
+    assert trace['preflight_count_method'] == 'gemma_tokenizer'
     assert trace['usage']['prompt_token_count'] == 50
 
 
-def test_google_uses_native_gemma_id_and_lightweight_summary_by_default(tmp_path, monkeypatch):
-    monkeypatch.setenv('MODEL_PROVIDER', 'google')
-    monkeypatch.setenv('LLM_MODEL', 'google/gemma-4-31b-it:free')
+def test_google_defaults_use_native_gemma_models(tmp_path, monkeypatch):
+    monkeypatch.delenv('LLM_MODEL', raising=False)
     monkeypatch.delenv('SUMMARY_MODEL', raising=False)
+    monkeypatch.setenv('GEMINI_API_KEY', 'test-key')
     config = Settings(root=tmp_path).model_config()
+    assert config['provider'] == 'google'
+    assert config['key'] == 'test-key'
     assert config['model'] == 'gemma-4-31b-it'
     assert config['summary_model'] == 'gemma-4-26b-a4b-it'
 
 
-def test_paid_model_is_rejected_before_network(monkeypatch):
-    monkeypatch.setattr(httpx,'post',lambda *a,**k:pytest.fail('must not call network'))
-    with pytest.raises(ModelError,match='explicitly free'):
-        generate(Config(model='vendor/paid'),instructions='',payload={},schema={},task='assessment')
+def test_missing_google_key_is_reported_before_network(monkeypatch):
+    monkeypatch.setattr(genai, 'Client', lambda **kwargs: pytest.fail('must stop before network'))
+    with pytest.raises(ModelError, match='GEMINI_API_KEY') as caught:
+        generate(Config(key=''), instructions='', payload={}, schema={}, task='assessment')
+    assert caught.value.status == 'needs_configuration'
 
 
 @pytest.mark.parametrize('status,expected',[(429,'rate_limited'),(401,'needs_configuration'),(402,'needs_configuration'),(503,'failed')])
 def test_provider_error_stays_visible_without_fallback(monkeypatch,status,expected):
     calls=[]
-    def post(*args,**kwargs):
+    def fail_request(**kwargs):
         calls.append(1)
-        return httpx.Response(status,json={'error':{'message':'Do not log provider bodies or local-test-key'}})
-    monkeypatch.setattr(httpx,'post',post)
+        raise google_error(status)
+    stub_gemma(monkeypatch, fail_request)
     with pytest.raises(ModelError) as caught:
         generate(Config(),instructions='',payload={},schema={},task='assessment')
     assert caught.value.status==expected
     assert 'local-test-key' not in str(caught.value)
+    assert 'Private request details.' not in str(caught.value)
     assert len(calls)==1
 
 
 def test_malformed_output_is_not_fabricated(monkeypatch):
-    monkeypatch.setattr(httpx,'post',lambda *a,**k:httpx.Response(200,json={'choices':[{'message':{'content':'not json'}}]}))
+    stub_gemma(monkeypatch, lambda **kwargs: SimpleNamespace(
+        text='not json', usage_metadata=None, model_version=None,
+    ))
     with pytest.raises(ModelError,match='malformed JSON'):
         generate(Config(),instructions='',payload={},schema={},task='assessment')
 
@@ -153,26 +181,22 @@ def test_malformed_output_is_not_fabricated(monkeypatch):
     (404, {'Retry-After': '3'}, None),
 ])
 def test_only_temporary_failures_get_a_short_retry_delay(monkeypatch, status, headers, expected):
-    monkeypatch.setattr(httpx, 'post', lambda *a, **k: httpx.Response(status, headers=headers))
+    def fail_request(**kwargs):
+        raise google_error(status, headers)
+
+    stub_gemma(monkeypatch, fail_request)
     with pytest.raises(ModelError) as caught:
         generate(Config(), instructions='', payload={}, schema={}, task='assessment')
     assert caught.value.retry_delay == expected
 
 
-def test_rate_limit_reset_prevents_early_retry(monkeypatch):
-    reset = datetime.now(timezone.utc) + timedelta(hours=1)
-    headers = {'Retry-After': '2', 'X-RateLimit-Reset': str(int(reset.timestamp() * 1000))}
-    monkeypatch.setattr(httpx, 'post', lambda *a, **k: httpx.Response(429, headers=headers))
-    with pytest.raises(ModelError) as caught:
-        generate(Config(), instructions='', payload={}, schema={}, task='summary')
-    assert caught.value.status == 'rate_limited'
-    assert caught.value.retry_delay is None
-
-
 def test_retry_after_supports_http_dates(monkeypatch):
     retry_at = datetime.now(timezone.utc) + timedelta(seconds=12)
     headers = {'Retry-After': format_datetime(retry_at, usegmt=True)}
-    monkeypatch.setattr(httpx, 'post', lambda *a, **k: httpx.Response(503, headers=headers))
+    def fail_request(**kwargs):
+        raise google_error(503, headers)
+
+    stub_gemma(monkeypatch, fail_request)
     with pytest.raises(ModelError) as caught:
         generate(Config(), instructions='', payload={}, schema={}, task='summary')
     assert 10 <= caught.value.retry_delay <= 12
@@ -226,16 +250,16 @@ def test_large_retry_waits_for_the_local_token_window_even_after_503(monkeypatch
     def sleep(seconds):
         now[0] += seconds
 
-    def post(*args, **kwargs):
+    def generate_content(**kwargs):
         sent.append(now[0])
         if len(sent) == 1:
-            return httpx.Response(503)
-        return httpx.Response(200, json={'choices': [{'message': {'content': '{}'}}]})
+            raise google_error(503)
+        return SimpleNamespace(text='{}', usage_metadata=None, model_version=None)
 
     monkeypatch.setattr(model_client, '_input_windows', {})
     monkeypatch.setattr(model_client, 'time', SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
-    monkeypatch.setattr(model_client, 'count_prompt', lambda *args: (12_827, 'fixture'))
-    monkeypatch.setattr(httpx, 'post', post)
+    monkeypatch.setattr(model_client, 'count_prompt', lambda *args: 12_827)
+    stub_gemma(monkeypatch, generate_content)
     config = Config(assessment_tokens_per_minute='16000')
     with pytest.raises(ModelError) as caught:
         generate(config, instructions='', payload={}, schema={}, task='assessment')
@@ -246,7 +270,10 @@ def test_large_retry_waits_for_the_local_token_window_even_after_503(monkeypatch
 
 
 def test_unexplained_rate_limit_waits_a_minute(monkeypatch):
-    monkeypatch.setattr(httpx, 'post', lambda *args, **kwargs: httpx.Response(429))
+    def fail_request(**kwargs):
+        raise google_error(429)
+
+    stub_gemma(monkeypatch, fail_request)
     with pytest.raises(ModelError) as caught:
         generate(Config(), instructions='', payload={}, schema={}, task='assessment')
     assert caught.value.retry_delay == 60

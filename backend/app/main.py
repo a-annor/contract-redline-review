@@ -9,7 +9,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from shutil import rmtree
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -24,6 +24,7 @@ from . import workflow
 from .pipeline import process_run, refresh_summary, summary_context
 from .model_client import ModelError
 from .policy import validate_assessment
+from .pdf_preview import PdfPageUnavailable, render_pdf_page
 from .skills.document_intelligence import resolve_run_source
 from .uploads import read_upload_form, save_uploads
 from .export import workbook
@@ -125,7 +126,8 @@ def create_app(settings: Settings | None = None):
         return [{k:v for k,v in workflow.detail(run,store).items() if k in fields}
                 for run in store.list() if include_archived or not run['archived']]
 
-    def start_run(request: CreateRun, files: list[UploadFile] | None = None):
+    def start_run(request: CreateRun, files: list[UploadFile] | None = None,
+                  markup: UploadFile | None = None):
         workflow.require_counsel(request.actor_id)
         matter = request.matter
         if matter is None:
@@ -141,7 +143,14 @@ def create_app(settings: Settings | None = None):
             raise HTTPException(422, 'Enter a run title.')
         run_id = uuid4().hex
         if files is not None:
-            matter.documents.extend(save_uploads(uploads_root / run_id, files))
+            documents = save_uploads(uploads_root / run_id, files, markup=markup)
+            if markup is None:
+                matter.documents.extend(documents)
+            else:
+                # A fresh markup uses the deal details and the files counsel supplied for this review.
+                matter = matter.model_copy(update={
+                    'documents': documents, 'redlines': [], 'cover_note': '', 'other_context': '',
+                })
         try:
             run = store.create_run(request.title.strip(), matter.model_dump(mode='json'),
                                    request.actor_id, current_date, run_id=run_id)
@@ -161,23 +170,34 @@ def create_app(settings: Settings | None = None):
     def start(request: CreateRun):
         return start_run(request)
 
-    @app.post('/api/runs/with-supporting-documents', status_code=201)
-    async def start_with_supporting_documents(request: Request):
-        form = await read_upload_form(request)
+    async def start_with_uploads(request: Request, *, require_markup: bool):
+        form = await read_upload_form(request, require_markup=require_markup)
         try:
             fields = {'title', 'matter_id', 'actor_id'}
-            if set(form.keys()) != fields | {'files'} or any(len(form.getlist(key)) != 1 for key in fields):
-                raise HTTPException(422, 'Choose a merchant, enter a run title and add supporting files.')
+            file_fields = {'files', 'markup'} if require_markup else {'files'}
+            if set(form.keys()) - (fields | file_fields) or any(len(form.getlist(key)) != 1 for key in fields):
+                raise HTTPException(422, 'Check the run title and merchant, then try again.')
+            markups = form.getlist('markup')
+            if require_markup and (len(markups) != 1 or not isinstance(markups[0], UploadFile)):
+                raise HTTPException(422, 'Choose one tracked-changes Word file for the current markup.')
             files = form.getlist('files')
-            if not all(isinstance(file, UploadFile) for file in files):
+            if (not require_markup and not files) or not all(isinstance(file, UploadFile) for file in files):
                 raise HTTPException(422, 'Choose supporting files and try again.')
             try:
                 parameters = CreateRun.model_validate({key: form[key] for key in fields})
             except ValidationError:
                 raise HTTPException(422, 'Check the run title and merchant, then try again.') from None
-            return await run_in_threadpool(start_run, parameters, files)
+            return await run_in_threadpool(start_run, parameters, files, markups[0] if require_markup else None)
         finally:
             await form.close()
+
+    @app.post('/api/runs/with-documents', status_code=201)
+    async def start_with_documents(request: Request):
+        return await start_with_uploads(request, require_markup=True)
+
+    @app.post('/api/runs/with-supporting-documents', status_code=201)
+    async def start_with_supporting_documents(request: Request):
+        return await start_with_uploads(request, require_markup=False)
 
     @app.get('/api/runs/{run_id}')
     def run_detail(run_id: str):
@@ -385,7 +405,7 @@ def create_app(settings: Settings | None = None):
                         clause['amendment_id']: clause['counsel_comment']
                         for clause in submissions[-1]['clauses'] if 'counsel_comment' in clause
                     }
-                    if submitted_comments != request.escalation_comments:
+                    if request.escalation_comments is not None and submitted_comments != request.escalation_comments:
                         raise workflow.WorkflowError('This escalation was already submitted. Open it to see the recorded comments.')
                 return  # The same save was already recorded.
 
@@ -400,10 +420,8 @@ def create_app(settings: Settings | None = None):
             if blockers:
                 raise workflow.WorkflowError(' '.join(blockers))
             suggested_step = workflow.next_step(run)
-            if request.action != 'negotiate' and request.action != suggested_step:
-                raise workflow.WorkflowError('Choose a next step available for the current review.')
-            if request.action != suggested_step and request.reason is None:
-                raise workflow.WorkflowError('Add a comment explaining your change to the next step.')
+            if request.action != suggested_step:
+                raise workflow.WorkflowError('The next step follows the clause decisions. Check the current review before saving.')
             if request.summary_text is not None and (
                     run['summary']['stale'] or run['summary']['text'] != request.summary_text):
                 update_summary(run, request.summary_text)
@@ -452,15 +470,17 @@ def create_app(settings: Settings | None = None):
             store.save(run)
             return workflow.detail(run,store)
 
-    @app.get('/api/runs/{run_id}/sources/{source_id}')
-    def source(run_id: str,source_id: str):
-        run=get(run_id)
+    def original_document_path(run: dict, source_id: str) -> Path:
         document=next((d for d in run['documents'] if d['id']==source_id),None)
         if not document:
             raise HTTPException(404,'Original document not found.')
         # A different missing attachment must not prevent inspecting this source.
         # Review completion still verifies the integrity of the entire pack.
-        path=frozen_source_path(run, document)
+        return frozen_source_path(run, document)
+
+    @app.get('/api/runs/{run_id}/sources/{source_id}')
+    def source(run_id: str,source_id: str):
+        path = original_document_path(get(run_id), source_id)
         media={'.pdf':'application/pdf','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg',
                '.webp':'image/webp','.tif':'image/tiff','.tiff':'image/tiff','.bmp':'image/bmp',
                '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
@@ -469,6 +489,28 @@ def create_app(settings: Settings | None = None):
         return FileResponse(path,media_type=media[path.suffix.lower()],filename=path.name,
                             content_disposition_type='attachment' if path.suffix.lower()=='.docx' else 'inline',
                             headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'})
+
+    @app.get('/api/runs/{run_id}/sources/{source_id}/pages/{page_number}', response_class=Response)
+    def source_page(run_id: str, source_id: str, page_number: int,
+                    highlights: str = Query(default='', max_length=1600)):
+        run = get(run_id)
+        path = original_document_path(run, source_id)
+        if path.suffix.lower() != '.pdf':
+            raise HTTPException(415, 'Page previews are available for PDF documents.')
+        requested = set(highlights.split(',')) if highlights else set()
+        passages = [item for item in run['evidence']
+                    if item['id'] in requested and item['source_id'] == source_id and item.get('page') == page_number]
+        try:
+            image, page_count, boxes = render_pdf_page(path, page_number, passages)
+        except IndexError:
+            raise HTTPException(404, 'This page is outside the document.') from None
+        except PdfPageUnavailable:
+            raise HTTPException(422, 'This page could not be displayed. Use Open original to inspect the PDF.') from None
+        return Response(image, media_type='image/png', headers={
+            'X-PDF-Page-Count': str(page_count), 'X-PDF-Highlights': json.dumps(boxes),
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, no-store',
+        })
 
     @app.get('/api/runs/{run_id}/export.xlsx')
     def export(run_id: str,actor_id: str='counsel-demo'):

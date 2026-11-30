@@ -41,7 +41,7 @@ def test_changed_definition_keeps_related_standard_terms_and_policy(tmp_path):
 
     selected, mode = retrieve_evidence.select_evidence(context, tmp_path)
 
-    assert mode == 'references and keywords'
+    assert mode == 'references and document context'
     assert 'markup-change' in {item['id'] for item in selected}
     assert {'6', '14', '15'} <= {
         item['locator'].split('.', 1)[0] for item in selected if item['kind'] == 'baseline'
@@ -71,6 +71,37 @@ def test_merchant_precedence_keeps_material_pages_and_secondary_policy(tmp_path)
 
     assert {'paper-2', 'paper-3', 'paper-4'} <= {item['id'] for item in selected}
     assert {'G6', 'PB-01', 'PB-02', 'PB-09', 'PB-10'} <= policy_catalog(selected)['rules'].keys()
+
+
+@pytest.mark.parametrize('with_embeddings', [True, False])
+def test_long_pdf_selects_the_matching_paragraph_and_nearby_context(tmp_path, monkeypatch, with_embeddings):
+    blocks = [
+        ('intro', 1, 'Agreement between the named parties.'),
+        ('date', 1, 'Effective from 1 January.'),
+        ('unrelated', 2, 'Administrative information. ' * 250),
+        ('heading', 2, 'Exit conditions'),
+        ('match', 2, 'Either party may end the agreement with one month’s notice.'),
+        ('condition', 2, 'This applies after the initial term.'),
+        ('other', 2, 'The data controller retains its obligations.'),
+        ('signature', 3, 'Signed on behalf of the named parties.'),
+    ]
+    context = contract_context(Amendment(
+        id='amendment', clause_ref='17.1', evidence_ids=['markup-change'],
+        original_text='Termination is subject to a notice period.', proposed_text='Give thirty days’ notice.',
+    ), [source(key, 'prior', 'pdf_scanned', f'page {page}', text, page=page) for key, page, text in blocks])
+    def similarity(queries, passages, _state_dir):
+        if with_embeddings:
+            return [{key: float(key == 'match') for key in passages} for _ in queries]
+        return None
+
+    monkeypatch.setattr(retrieve_evidence, 'similarity_scores', similarity)
+
+    selected, _ = retrieve_evidence.select_evidence(context, tmp_path)
+    passages = [item for item in selected if item['source_id'] == 'prior']
+    expected = ['intro', 'date', 'heading', 'match', 'condition', 'signature'] if with_embeddings else ['intro', 'date', 'signature']
+    assert [item['id'] for item in passages] == expected
+    if with_embeddings:
+        assert next(item for item in passages if item['id'] == 'match')['locator'] == 'page 2'
 
 
 def test_batch_groups_keep_definition_dependencies_and_shared_policy_positions():

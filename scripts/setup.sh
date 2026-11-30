@@ -25,6 +25,13 @@ if [[ ! -x .venv/bin/python ]]; then
 fi
 .venv/bin/python -m pip install --no-cache-dir -r requirements.txt
 npm ci --prefix frontend --cache "$PROJECT_ROOT/var/npm-cache" --no-fund --no-audit
+.venv/bin/python - <<'PY'
+from pathlib import Path
+from backend.app.model_client import warm_gemma_tokenizer
+
+print('Preparing the local Gemma tokenizer...', flush=True)
+warm_gemma_tokenizer(Path.cwd())
+PY
 if [[ ! -e .env ]]; then
   cp .env.example .env
   printf '\nCreated .env from the example. Add a provider key to enable AI review.\n'
@@ -39,7 +46,6 @@ import time
 from pathlib import Path
 from backend.app.embeddings import warm_embeddings
 from backend.app.extractors.docling_reader import extract_pages
-from backend.app.model_client import warm_gemma_tokenizer
 
 started = time.monotonic()
 root = Path.cwd()
@@ -57,10 +63,8 @@ for kind, source in samples.items():
 print(f"Docling warm-up time: {time.monotonic() - started:.1f}s")
 print('Preparing local evidence embeddings...', flush=True)
 warm_embeddings(root / 'var')
-print('Preparing the local Gemma tokenizer...', flush=True)
-warm_gemma_tokenizer(root / 'var')
 PY
 else
-  printf 'Use --warm-models to prepare Docling/OCR, local evidence embeddings and the Gemma tokenizer.\n'
+  printf 'Use --warm-models to prepare Docling/OCR and local evidence embeddings.\n'
 fi
 printf 'Total setup time: %ss\nStart with ./scripts/start.sh\n' "$((SECONDS - SETUP_STARTED))"

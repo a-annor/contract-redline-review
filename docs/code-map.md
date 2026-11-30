@@ -10,7 +10,9 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 |---|---|---|
 | Select a deal, attach evidence and start a run | `demo_inputs.py`, `main.py`, `uploads.py` | `NewRun.tsx`, `MerchantSearch.tsx` |
 | Read revisions, text and scans | `skills/document_intelligence.py`, `extractors/word.py`, `extractors/docling_reader.py` | `MatterDetails.tsx`, `EvidenceViewer.tsx` |
+| Open PDF citations on the original page and highlight cited text | `main.py`, `pdf_preview.py` | `EvidenceViewer.tsx`, `PdfPagePreview.tsx`, `citations.ts` |
 | Retrieve related clauses and evidence | `skills/retrieve_evidence.py`, `embeddings.py` | |
+| Check a required PDF in sections when the assessment request is too large | `skills/attachment_sections.py`, `pipeline.py` | Processing tab in `MatterReview.tsx` |
 | Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx`, `CoverNoteReview.tsx` |
 | Confirm findings or record overrides | `workflow.py`, `document_review.py` | `MatterReview.tsx`, `ReviewDialogs.tsx` |
 | Submit exceptions and record decisions | `workflow.py`, `decisions.py` | `Escalations.tsx`, `ReviewerWorklist.tsx`, `groupEscalations.ts` |
@@ -18,7 +20,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | Export the reviewed workbook | `export.py`, `main.py` | `MatterReview.tsx` |
 | Show queues and portfolio metrics | `main.py`, `overview.py` | `RunList.tsx`, `Overview.tsx` |
 
-`pipeline.py` coordinates the three skills in `skills/`. Each skill has a typed Python callable and a named folder containing `SKILL.md`. Each model call uses the Markdown instructions for the selected skill. Provider requests live in `model_client.py`. `main.py` runs processing in a local worker thread. `cli.py` uses the same engine for external manifests.
+`pipeline.py` coordinates the three skills in `skills/`. Each skill has a typed Python callable and a named folder containing `SKILL.md`. The assessment and summary use their skill's Markdown instructions. The separate PDF section check has a focused prompt in `attachment_sections.py`. Provider requests live in `model_client.py`. `main.py` runs processing in a local worker thread. `cli.py` uses the same engine for external manifests.
 
 ## Shared files
 

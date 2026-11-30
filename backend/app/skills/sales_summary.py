@@ -40,7 +40,8 @@ def draft_sales_update(settings: Settings, inputs: SummaryInput, *, feedback: st
         summary = SummaryOutput.model_validate(body)
     except ValidationError:
         raise model_client.ModelError(
-            'Summary output needs correction. Edit the Sales update or retry.', 'review_required') from None
+            'Summary output needs correction. Return text as a string and evidence_ids as a list of supplied passage IDs.',
+            'review_required') from None
     if not summary.evidence_ids:
         raise model_client.ModelError(
             'The Sales update needs supporting citations. Edit the update or retry.', 'review_required')

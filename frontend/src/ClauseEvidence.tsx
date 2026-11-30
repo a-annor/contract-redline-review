@@ -4,8 +4,10 @@ import {
   citationNumber,
   evidenceLocation,
   inlineCitationLabel,
+  isPdfEvidence,
   sourceName,
 } from "./citations";
+import type { ShowEvidence } from "./citations";
 import type { Amendment, Assessment, Evidence, RunDetail } from "./types";
 import { Icon } from "./ui";
 
@@ -17,10 +19,13 @@ export function InlineCitations({
 }: {
   run: RunDetail;
   citations: { evidence_id: string; quote?: string }[];
-  showEvidence: (id: string, quote?: string) => void;
+  showEvidence: ShowEvidence;
   showSourceNames?: boolean;
 }) {
-  const sources = new Map<string, { evidence: Evidence; quote?: string }>();
+  const sources = new Map<
+    string,
+    { evidence: Evidence; quote?: string; passages: Set<string> }
+  >();
   for (const citation of citations) {
     const evidence = run.evidence.find(
       (item) => item.id === citation.evidence_id,
@@ -28,18 +33,32 @@ export function InlineCitations({
     if (!evidence) continue;
     const location = evidenceLocation(evidence, run);
     const key = `${citationDocumentKey(evidence)}:${location}`;
-    if (!sources.has(key)) {
-      sources.set(key, { evidence, quote: citation.quote });
+    const source = sources.get(key);
+    if (source) {
+      source.passages.add(evidence.id);
+    } else {
+      sources.set(key, {
+        evidence,
+        quote: citation.quote,
+        passages: new Set([evidence.id]),
+      });
     }
   }
-  return [...sources].map(([key, { evidence, quote }]) => (
+  return [...sources].map(([key, { evidence, quote, passages }]) => (
     <button
       key={key}
       type="button"
       className="inline-citation"
       aria-label={citationLabel(run, evidence.id)}
       title={citationLabel(run, evidence.id)}
-      onClick={() => showEvidence(evidence.id, quote)}
+      onClick={() =>
+        showEvidence(
+          evidence.id,
+          quote,
+          false,
+          isPdfEvidence(evidence) ? [...passages] : undefined,
+        )
+      }
     >
       {showSourceNames
         ? citationLabel(run, evidence.id)

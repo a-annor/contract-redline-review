@@ -33,6 +33,7 @@
   --color-grid: #dbe4f2;
   --color-focus: var(--color-accent);
   --color-highlight: #dce9ff;
+  --color-evidence-highlight: #bdd6ff;
   --color-error-background: #fff1f2;
   --color-error-text: #9f1239;
   --color-success-text: #16804a;

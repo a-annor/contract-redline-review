@@ -5,7 +5,7 @@ which version was actually reviewed, independently of the browser controls.
 """
 from copy import deepcopy
 from textwrap import shorten
-from .policy import policy_catalog
+from .policy import normalise, policy_catalog
 from .store import now
 from .document_review import document_coverage, required_document_keys
 
@@ -128,55 +128,73 @@ def next_step(run):
     return 'ready_to_sign'
 
 
+def _negotiation_reasons(actions):
+    blockers = [(clause, action) for clause, action in actions if action in {'counter', 'reject'}]
+    blockers.sort(key=lambda item: (not item[0]['assessment'].get('hard_line'),
+                                     item[0]['assessment'].get('materiality') != 'high'))
+    reasons = []
+    for clause, action in blockers[:2]:
+        amendment, assessment = clause['amendment'], clause['assessment']
+        ref = amendment['clause_ref']
+        if assessment['recommendation'] == 'escalate':
+            reasons.append(f'Revised terms are needed for clause {ref} after the escalation decision.')
+            continue
+        qualification = {
+            'non_negotiable': ' (non-negotiable)',
+            'outside_playbook': ' (outside the playbook)',
+        }.get(assessment.get('classification'), '')
+        reason = f'{action.capitalize()} clause {ref}{qualification}'
+        wording = normalise(assessment.get('counter_language') or '') if action == 'counter' else ''
+        if wording and len(wording) <= 160:
+            ending = '' if wording.endswith(('.', '!', '?')) else '.'
+            reasons.append(f'{reason} with ‘{wording}’{ending}')
+            continue
+        # Keep longer proposals whole in the clause review so qualifiers aren't lost.
+        if wording:
+            if wording == normalise(amendment.get('original_text') or ''):
+                reason += ' by restoring the original wording'
+            else:
+                reason += ' using the proposed wording in the clause review'
+        change = shorten(assessment.get('actual_change', ''), width=130, placeholder='…').rstrip('.')
+        if wording and change:
+            reasons.append(f'{reason}. Merchant request recorded as ‘{change}’.')
+            continue
+        reason += '.'
+        if change:
+            reason += f" {change}{'' if change.endswith(('…', '!', '?')) else '.'}"
+        reasons.append(reason)
+    if remaining := len(blockers) - len(reasons):
+        reasons.append(f'{remaining} more clause{"s need" if remaining > 1 else " needs"} revised terms.')
+    return reasons
+
+
 def next_step_reason(run):
     step = next_step(run)
     if not run['clauses'] or run['status'] != 'ready':
         return 'A completed assessment is needed before choosing the matter’s next step.'
-    if step == 'escalate':
-        by_owner = {}
-        for clause in run['clauses']:
-            if effective_action(run, clause) != 'escalate':
-                continue
-            decisions = current_decisions(run, clause['amendment']['id'])
-            pending = set(clause['assessment']['approval_roles']) - {
-                role for role, decision in decisions.items() if decision.get('decision') == 'approve'
-            }
-            names = tuple(identity['name'] for identity in ACTORS if identity['role'] in pending)
-            by_owner.setdefault(names, []).append(clause['amendment']['clause_ref'])
-        reasons = []
-        for names, refs in by_owner.items():
-            refs = list(dict.fromkeys(refs))
-            label, verb = ('Clause', 'needs') if len(refs) == 1 else ('Clauses', 'need')
-            owners = ' and '.join(names) or 'the required decision owner'
-            reasons.append(f"{label} {', '.join(refs)} {verb} sign-off from {owners}.")
-        return ' '.join(reasons)
-    if step == 'negotiate':
-        blockers = [(clause, effective_action(run, clause)) for clause in run['clauses']]
-        blockers = [(clause, action) for clause, action in blockers if action in {'counter', 'reject'}]
-        blockers.sort(key=lambda item: (not item[0]['assessment'].get('hard_line'),
-                                         item[0]['assessment'].get('materiality') != 'high'))
-        reasons = []
-        for clause, action in blockers[:2]:
-            assessment = clause['assessment']
-            ref = clause['amendment']['clause_ref']
-            if assessment['recommendation'] == 'escalate':
-                reasons.append(f'Revised terms are needed for clause {ref} after the escalation decision.')
-                continue
-            qualification = {
-                'non_negotiable': ' (non-negotiable)',
-                'outside_playbook': ' (outside the playbook)',
-            }.get(assessment.get('classification'), '')
-            change = shorten(assessment.get('actual_change', ''), width=130, placeholder='…').rstrip('.')
-            reason = f'{action.capitalize()} clause {ref}{qualification}.'
-            if change:
-                reason += f" {change}{'' if change.endswith(('…', '!', '?')) else '.'}"
-            reasons.append(reason)
-        if remaining := len(blockers) - len(reasons):
-            reasons.append(f'{remaining} more clause{"s need" if remaining > 1 else " needs"} revised terms.')
-        return ' '.join(reasons)
     if step == 'ready_to_sign':
         return 'All proposed changes are acceptable under the current assessments, with no unresolved evidence or sign-offs.'
-    return 'Material evidence or policy conditions remain unresolved, so readiness cannot be established.'
+    if step is None:
+        return 'Material evidence or policy conditions remain unresolved, so readiness cannot be established.'
+
+    actions = [(clause, effective_action(run, clause)) for clause in run['clauses']]
+    by_owner = {}
+    for clause, action in actions:
+        if action != 'escalate':
+            continue
+        decisions = current_decisions(run, clause['amendment']['id'])
+        pending = set(clause['assessment']['approval_roles']) - {
+            role for role, decision in decisions.items() if decision.get('decision') == 'approve'
+        }
+        names = tuple(identity['name'] for identity in ACTORS if identity['role'] in pending)
+        by_owner.setdefault(names, []).append(clause['amendment']['clause_ref'])
+    reasons = []
+    for names, refs in by_owner.items():
+        refs = list(dict.fromkeys(refs))
+        label, verb = ('Clause', 'needs') if len(refs) == 1 else ('Clauses', 'need')
+        owners = ' and '.join(names) or 'the required decision owner'
+        reasons.append(f"{label} {', '.join(refs)} {verb} sign-off from {owners}.")
+    return ' '.join(reasons + _negotiation_reasons(actions))
 
 
 def ai_recommendation(run):
@@ -228,13 +246,17 @@ def current_review_decision(run):
     return decision if decision and decision.get('version') == run['version'] else None
 
 
+def _cited_escalation_roles(assessment, escalation_routes):
+    routes = {tuple(escalation_routes[ref]) for ref in assessment['policy_refs']
+              if (ref.startswith('PB-') or ref == 'G9') and escalation_routes.get(ref)}
+    return list(next(iter(routes))) if len(routes) == 1 else []
+
+
 def _conditional_approval_roles(assessment, escalation_routes):
     if (assessment['recommendation'] != 'counter' or assessment['classification'] != 'outside_playbook'
             or assessment['hard_line']):
         return []
-    routes = {tuple(escalation_routes[ref]) for ref in assessment['policy_refs']
-              if (ref.startswith('PB-') or ref == 'G9') and escalation_routes.get(ref)}
-    return list(next(iter(routes))) if len(routes) == 1 else []
+    return _cited_escalation_roles(assessment, escalation_routes)
 
 
 def detail(run, store):
@@ -337,13 +359,19 @@ def override_clause(run, amendment_id, update):
             raise WorkflowError('Resolve policy eligibility or uncertainty before acceptance; use counter or escalation.')
         if any(i['blocking'] for i in run['issues']):
             raise WorkflowError('Missing material evidence prevents acceptance.')
-    if update.recommendation == 'counter' and not (update.counter_language or '').strip():
-        raise WorkflowError('Provide the proposed counter-language.')
-    roles = policy_catalog(run['evidence'])['roles']
-    if update.recommendation == 'escalate' and (not update.approval_roles or any(r not in roles or r == 'CC' for r in update.approval_roles)):
-        raise WorkflowError('Select the named specialist roles required by the playbook.')
+    roles = update.approval_roles
+    wording = (update.counter_language or '').strip() or None
+    if update.recommendation == 'escalate':
+        policy = policy_catalog(run['evidence'])
+        fallback = policy['fallbacks'].get(old.get('fallback_id'), {})
+        specialist_roles = [role for role in fallback.get('roles', []) if role != 'CC']
+        roles = roles or old['approval_roles'] or specialist_roles or _cited_escalation_roles(old, policy['escalation_routes'])
+        if not roles or any(role not in policy['roles'] or role == 'CC' for role in roles):
+            raise WorkflowError('The cited playbook rules do not identify the sign-off route for these terms.')
+        if old['recommendation'] == 'escalate' and 'counter_language' not in update.model_fields_set:
+            wording = old['counter_language']
     candidate = {**new, 'recommendation': update.recommendation, 'rationale': update.rationale.strip(),
-                 'counter_language': update.counter_language, 'approval_roles': update.approval_roles}
+                 'counter_language': wording, 'approval_roles': roles}
     # Overrides share the same source/authority checks as model proposals.
     from .models import AssessmentOutput
     from .policy import validate_assessment
@@ -353,7 +381,7 @@ def override_clause(run, amendment_id, update):
         'cover_note_citations': run.get('cover_note_citations', []),
         'cover_note_findings': run.get('cover_note_findings', []),
     })
-    errors = validate_assessment(output, run)
+    errors = validate_assessment(output, run, counsel_override_id=amendment_id)
     relevant = [e for e in errors if e.startswith(amendment_id + ':') or 'Unknown evidence' in e or 'Quote does not match' in e]
     if relevant:
         raise WorkflowError(' '.join(relevant))
@@ -388,11 +416,14 @@ def submit_escalation(run, actor_id, comments=None):
             continue
         if assessment['hard_line'] or assessment['classification'] == 'non_negotiable':
             raise WorkflowError('Hard lines cannot be submitted for waiver.')
-        clauses.append({'amendment_id': clause['amendment']['id'], 'clause_ref': clause['amendment']['clause_ref'],
+        packet = {'amendment_id': clause['amendment']['id'], 'clause_ref': clause['amendment']['clause_ref'],
             'terms': assessment['counter_language'] or clause['amendment']['proposed_text'],
             'roles': assessment['approval_roles'], 'rationale': assessment['rationale'],
             'citations': deepcopy(assessment['citations']), 'assessment': deepcopy(assessment),
-            'source_versions': {e['source_id']: e['source_hash'] for e in run['evidence']}, 'decisions': {}})
+            'source_versions': {e['source_id']: e['source_hash'] for e in run['evidence']}, 'decisions': {}}
+        if comment := clause.get('counsel_comment'):
+            packet['counsel_comment'] = comment
+        clauses.append(packet)
     if not clauses:
         raise WorkflowError('No terms currently require escalation.')
     if comments is not None:
@@ -429,9 +460,9 @@ def decide_escalation(run, submission_id, request):
         for condition in clause.get('assessment', {}).get('conditions', [])
         for evidence_id in condition['evidence_ids']
     )
-    covered = document_coverage(run, ACTORS)['role_document_covered_evidence_ids'].get(request.actor_id, [])
-    if not required.issubset(covered):
-        raise WorkflowError('Open the submitted documents before recording an escalation decision.')
+    available = {evidence['id'] for evidence in run['evidence']}
+    if not required.issubset(available):
+        raise WorkflowError('Some submitted evidence is unavailable.')
     clause['decisions'][identity['role']] = {'decision': request.decision, 'reason': request.reason,
                                           'actor_id': request.actor_id, 'at': now()}
     run['summary']['stale'] = True

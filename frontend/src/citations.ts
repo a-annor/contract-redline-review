@@ -1,6 +1,19 @@
 import type { Evidence, RunDetail } from "./types";
 import "./citations.css";
 
+export type ShowEvidence = (
+  id: string,
+  quote?: string,
+  wholeDocument?: boolean,
+  highlightedPassages?: string[],
+) => void;
+
+export function isPdfEvidence({ kind, filename }: Evidence): boolean {
+  return (
+    kind === "pdf" || kind === "pdf_scanned" || /\.pdf$/i.test(filename ?? "")
+  );
+}
+
 export function citationDocumentKey(evidence: Evidence): string {
   return evidence.kind === "metadata" ||
     evidence.kind === "tracker" ||
@@ -85,8 +98,7 @@ export function evidenceLocation(evidence: Evidence, run: RunDetail): string {
   if (evidence.kind === "metadata" || evidence.source_id === "cover_note") {
     return fieldLabel(evidence.locator);
   }
-  if (evidence.kind === "image" && evidence.page)
-    return `Image ${evidence.page}`;
+  if (evidence.kind === "image") return "";
   const page = evidence.page ? `Page ${evidence.page}` : "";
   if (evidence.kind === "docx") {
     const headingAtCitation = wordHeading.exec(evidence.text);
@@ -122,13 +134,18 @@ export function evidenceLocation(evidence: Evidence, run: RunDetail): string {
 export function citationLabel(run: RunDetail, evidenceId: string): string {
   const evidence = run.evidence.find((item) => item.id === evidenceId);
   if (!evidence) return "Uncited";
-  return `[${citationNumber(run, evidence)}] ${sourceName(evidence, run)} · ${evidenceLocation(evidence, run)}`;
+  const location = evidenceLocation(evidence, run);
+  const source = `[${citationNumber(run, evidence)}] ${sourceName(evidence, run)}`;
+  return location ? `${source} · ${location}` : source;
 }
 
 export function inlineCitationLabel(
   run: RunDetail,
   evidence: Evidence,
 ): string {
+  if (isPdfEvidence(evidence) || evidence.kind === "image") {
+    return citationLabel(run, evidence.id);
+  }
   const number = `[${citationNumber(run, evidence)}]`;
   const location = evidenceLocation(evidence, run);
   return location ? `${number}, ${location}` : number;

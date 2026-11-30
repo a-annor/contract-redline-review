@@ -58,8 +58,11 @@ class Evidence(BaseModel):
     source_hash: str = ''
     filename: str | None = None  # input-root-relative; never an arbitrary server path
     page: int | None = None
+    # Docling coordinates in left, top, right, bottom order, in page units.
     bbox: list[float] | None = None
+    bbox_origin: Literal['BOTTOMLEFT', 'TOPLEFT'] | None = None
     extraction_method: str = 'native'
+    section_heading: bool = False
 
 class Revision(BaseModel):
     type: str
@@ -172,7 +175,7 @@ class EvidenceView(ReviewAction):
     whole_document: bool = False
 
 class EscalationSubmission(ReviewAction):
-    escalation_comments: dict[str, ReviewComment] = Field(default_factory=dict)
+    escalation_comments: dict[str, ReviewComment] | None = None
 
 class ReviewCompletion(EscalationSubmission):
     action: Literal['negotiate', 'escalate', 'ready_to_sign']

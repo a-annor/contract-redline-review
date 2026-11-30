@@ -154,6 +154,33 @@ def test_pdf_image_adapter_retains_pages_and_ocr_method(tmp_path, monkeypatch):
     assert result.documents[0].status == "complete"
 
 
+@pytest.mark.parametrize("kind", ["pdf", "pdf_scanned"])
+def test_pdf_blocks_are_individual_passages_with_page_citations(tmp_path, monkeypatch, kind):
+    import backend.app.skills.document_intelligence as extraction
+    (tmp_path / "terms.pdf").write_bytes(b"%PDF-terms")
+    input_matter = matter()
+    input_matter.documents = [DocumentInput(document_id="terms", filename="terms.pdf", type=kind)]
+    texts = ["The reserve period is 180 days.", "| Volume | EUR 250,000,000 |"]
+
+    def fake_pages(path, cache_dir, *, force_ocr):
+        assert force_ocr == (kind == "pdf_scanned")
+        return {"status": "success", "engine": "Docling test adapter", "method": "docling_ocr",
+                "pages": [{"page": 4, "text": "\n".join(texts),
+                           "items": [{"text": texts[0], "label": "text",
+                                      "bbox": {"l": 50, "t": 600, "r": 400, "b": 575, "coord_origin": "BOTTOMLEFT"}},
+                                     {"text": texts[1], "label": "table"}]}]}
+
+    monkeypatch.setattr(extraction, "extract_pages", fake_pages)
+    result = extract_matter(input_matter, tmp_path, tmp_path / "cache")
+    passages = [item for item in result.evidence if item.source_id == "terms"]
+    assert [item.text for item in passages] == texts
+    assert [item.locator for item in passages] == ["page 4", "page 4"]
+    assert all(item.page == 4 and item.filename == "terms.pdf" for item in passages)
+    assert passages[0].bbox == [50, 600, 400, 575] and passages[0].bbox_origin == "BOTTOMLEFT"
+    assert passages[1].bbox is None
+    assert len({item.id for item in passages}) == 2
+
+
 @pytest.mark.parametrize("purpose", [{"role": "supporting"}, {"bucket": "supporting"}, {"bucket": "other"}])
 def test_supporting_word_revisions_do_not_replace_current_tracker(tmp_path, purpose):
     make_word(tmp_path / "historical.docx", '''<w:p><w:r><w:t>42.1 Prior </w:t></w:r>

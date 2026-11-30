@@ -8,7 +8,7 @@ The prototype runs the three skills in a fixed workflow. The [decision log](../d
 
 Login offers Jane Doe (Commercial Counsel) or Alex Morgan (General Counsel) using a centred, underlined profile switch below Sign in. The app header shows the selected person and Sign out. Commercial Counsel’s matter filter lists Processing, Ready for review, In progress, Escalated, Returned, Negotiated, Signed and Failed. Its three queue counts are Ready for review, In progress and In escalation review. A submitted matter stays Escalated until counsel records the signature or a reviewer returns or declines the terms. Returned matters show the reviewer’s comment in Escalations. Signed reviews are read-only. Detailed stages appear in Processing. Archiving preserves status and audit history. The Review tab ends with the deal summary and Save review.
 
-**New run** opens a popup for selecting a deal and naming the run. **Continue** opens the supporting documents page, where counsel can check linked files and add PDF, DOCX, PNG or JPEG files before starting. The review loads deal details, the redline tracker and markup, and the cover note from the selected registry record. The **From deal registry** note in the review opens that source record.
+**New run** opens a popup for selecting a deal and naming the run. **Continue** opens **Upload documents**, where counsel drops or chooses one tracked-changes DOCX under **Markup** and can add supporting PDFs, DOCX files, PNGs or JPEGs. In the popup, **Use demo documents** loads the supplied redlines, cover note and linked files. The **From deal registry** note in the review opens the deal source.
 
 Commercial Counsel Home provides **New run** and existing merchant runs. The **In escalation review** count covers escalated matters with outstanding reviewer decisions. General Counsel Home provides **Needs review, Accepted, Declined and Returned** counts and matching filters, plus an **Overview** button. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it goes to the exact submitted terms. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show returned or declined outcomes before acceptance. Previous terms remain identified. Open a matter to view its escalations. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. Review history records the version affected by each action. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. After processing completes, counsel reviews the findings.
 
@@ -17,10 +17,9 @@ Commercial Counsel Home provides **New run** and existing merchant runs. The **I
 | Run title | User enters a title. | Same. |
 | Merchant | Search the mock deal registry and select a deal to populate the sections below. | Connect the same selection flow to a deal database. |
 | Deal details | Load the selected matter's structured metadata. | Populate from the connected deal record. |
-| Redlines | Load tracker entries and the authoritative DOCX markup where supplied. | Upload markup and an optional tracker. |
-| Cover note | Load merchant counsel's note. | Paste text or upload a document. |
-| Supporting documents | Show linked supporting files and accept additional documents on a dedicated page. | Connect files from a document management system. |
-| Other | Additional attached files from the selected pack. | Upload other documents. |
+| Redlines | Require one tracked-changes DOCX for uploaded reviews. Demo reviews use supplied markup or structured redlines. | Connect the current markup from a document management system. |
+| Cover note | Load the supplied merchant counsel note for demo reviews. | Paste text or upload a separately labelled document. |
+| Supporting documents | Accept optional files on the upload page and show linked sources for demo reviews. | Connect files from a document management system. |
 
 Demo records and external manifests use the same extraction and assessment pipeline. The run status shows provider failures. File categories organise inputs. The playbook governs evidence authority.
 
@@ -72,8 +71,7 @@ flowchart TD
     gate -->|Yes| next{"Counsel reviews the suggested next step"}
     next -->|ready_to_sign| sign["Confirm save, then communicate readiness"]
     next -->|negotiate| negotiate["Confirm save, then prepare counter-positions"]
-    next -->|escalate| escalation["Review or edit each clause comment"]
-    escalation --> submit["Confirm save and submit frozen terms and comments"]
+    next -->|escalate| submit["Confirm save and submit frozen terms and saved comments"]
     submit --> decision["Named roles record Accept, Decline or Return"]
     decision --> actions["Update outstanding actions and contractual position"]
     actions --> changed{"Terms or assessments changed?"}
@@ -128,7 +126,7 @@ Solid arrows show the workflow order. Dotted arrows show the two skills using th
 
 ### Model connection and task settings
 
-Gemma 4 31B uses Google AI Studio by default. OpenRouter is a manual fallback for the same model. Both routes include the schema in the prompt and validate the reply in Python. See the [README](../../README.md) for setup and test results.
+Both model tasks use Google AI Studio. Gemma receives the schema in the prompt, and Python validates the reply. See the [README](../../README.md) for setup and test results.
 
 | Task | Implementation / selected configuration | When it runs |
 |---|---|---|
@@ -140,11 +138,11 @@ Gemma 4 31B uses Google AI Studio by default. OpenRouter is a manual fallback fo
 
 **Simple model configuration:** keep the model names in configuration and API calls in one shared Python module. Each task uses its own prompt and reasoning settings. Record model usage and rerun evaluation when switching models.
 
-Select providers and endpoints in configuration. Verify supported settings and evaluate output quality after a change.
+Select model names in configuration. Verify supported settings and evaluate output quality after a change.
 
 ### Model selection and efficiency
 
-Reuse extracted evidence, embeddings and saved assessments. Each model task allows up to three calls, with one correction for an invalid response. Back off on temporary failures and respect provider retry times. Longer waits leave the run available for a later retry. Track calls, tokens and latency.
+Reuse extracted evidence, embeddings and saved assessments. Each model task allows up to three calls for temporary failures. The main assessment and summary can each use one call to correct an invalid response. Back off on temporary failures and respect provider retry times. Longer waits leave the run available for a later retry. Track calls, tokens and latency.
 
 Confirm structured-output support, quota and provider data terms during setup. Evaluate contract findings and citation quality against source material.
 
@@ -157,16 +155,16 @@ Confirm structured-output support, quota and provider data terms during setup. E
 | Start review | Establish the exact inputs used by the run. | A repository adapter populates the input sections. Store their values and source content versions against a run ID so later changes do not alter the record of an earlier review. |
 | Process in background | Let the user leave the page and return to progress or results. | The API queues a run; a Python worker records stages and outcomes in SQLite. Home polls for status. Interrupted runs are identified and can be retried. |
 | Capture Word amendments | Preserve what was inserted and deleted. | Read revision XML, reconstruct original/proposed clauses and retain revision IDs, authors, dates and clause locations. Detect unsupported revision structures. Keep the original DOCX unchanged. |
-| Extract attachments | Make supporting evidence available for assessment and inspection. | Docling extracts text PDFs and performs OCR on scanned PDFs and images. Retain page/image references and extraction status alongside original files. |
+| Extract attachments | Make supporting evidence available for assessment and inspection. | Docling extracts PDF text blocks and tables, using OCR for scans and images. Keep the original page or image reference on each passage. |
 | Reconcile | Identify amendments omitted or misrepresented in the tracker. | Compare actual DOCX changes with structured redlines by clause and wording. Include actual changes in the assessment; use supplied structured redlines where there is no markup. |
-| Retrieve evidence | Give the model relevant, traceable context for each amendment. | Match playbook positions by clause, schedule, definition or named topic and follow related clauses and policy references. Always include general rules and the approval matrix. Keep the full playbook for incorporated terms or unmapped amendments. Rank optional supporting passages by keywords and local embeddings. SQLite caches vectors by passage content. |
-| Assess amendments | Explain effects and propose the contractual position. | Count the full prompt before sending it. If it exceeds the configured allowance, pack groups of clauses linked by references or defined terms into requests that fit. Pace requests for the assessment model against the configured minute allowance and respect provider retry timing. |
+| Retrieve evidence | Give the model relevant, traceable context for each amendment. | Match playbook positions by clause, schedule, definition or named topic and follow related clauses and policy references. Always include general rules and the approval matrix. Keep the full playbook for incorporated terms or unmapped amendments. Rank optional PDF paragraphs by local embedding similarity, keeping neighbouring blocks on the same page for context. Keep short and incorporated documents whole. SQLite caches vectors by passage content. |
+| Assess amendments | Explain effects and propose the contractual position. | Count the full prompt and keep linked clauses together. When a required full-PDF review makes a linked group too large, check the PDF in sections first and use the cited findings in the matter assessment. Pace requests against the configured minute allowance and respect provider retry timing. |
 | Validate | Identify incomplete or unsupported output. | Resolve short evidence IDs and selected policy rules to exact source passages. Check amendment coverage, policy routing and numerical conditions. When the matter is batched, recheck combined findings for conflicts before making the review available. |
 | Consolidate | Produce a consistent matter position. | Aggregate clause actions using playbook rules and identify all required escalation roles. Generate the 3–5 sentence Sales summary from validated findings, with links to supporting assessments. |
 | User review | Verify evidence and decide the position. | Show material issues first and group routine edits while retaining explicit clause confirmation. Citation clicks open source passages and record evidence views; overrides require reasons and preserve the AI proposal. |
-| Review decision | Link each clause to its confirmation, decision and any approvers. | Keep the original AI recommendation visible. Show the inferred next step from confirmed clauses. Open the selector for an override or unresolved outcome. Keep Sales follow-up with its cited finding. |
-| Save review | Save counsel’s next step and accepted summary after a short confirmation. | If escalating, reuse or edit a comment for each clause. Verity freezes the wording, comment and evidence for the reviewer. Require a reason when counsel changes the suggested next step. |
-| Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show the assigned roles, exact terms, reason and citations. Reviewers accept, decline or return frozen terms with a mandatory comment. All named roles must accept before counsel can record a signature, with ordinary review blockers still enforced. Prevent self-approval and hard-line waivers. |
+| Review decision | Link each clause to its confirmation, decision and any approvers. | Show the next step derived from the clause decisions, its reason and any counsel changes. Clause overrides take a recommendation and a comment. Preserve the original AI assessment and keep Sales follow-up with its cited finding. |
+| Save review | Save the next step and accepted summary after a short confirmation. | If escalating, send to the applicable sign-off roles and freeze the submitted terms, any saved clause comments and evidence for the reviewer. |
+| Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show the assigned roles, exact terms, reason and citations. Reviewers can inspect sources at their discretion and accept, decline or return frozen terms with a mandatory comment. All named roles must accept before counsel can record a signature, with ordinary review blockers still enforced. Prevent self-approval and hard-line waivers. |
 | Update and export | Keep outputs aligned with human decisions. | Recompute the position after overrides and escalation outcomes. Changed terms invalidate affected review/sign-off state. Keep user edits and mark the summary for review. Excel is available after user review, including pending escalations. |
 | Record history | Explain what happened during the run. | Persist user actions (views, confirmations, overrides, submissions and decisions) and automated events (extraction, model/version, validation, retries, duration and cost where available), linked by run ID. Show a readable timeline; do not store private model reasoning. |
 

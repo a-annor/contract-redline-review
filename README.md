@@ -22,7 +22,7 @@ Requirements: **Python 3.11+**, **Node.js 24 LTS** with npm, and internet access
 
 ```bash
 ./scripts/setup.sh --warm-models
-# Add your selected provider key to .env using your editor.
+# Add your Google AI Studio key to .env using your editor.
 ./scripts/start.sh
 ```
 
@@ -34,40 +34,32 @@ Setup creates a project-local `.venv`, installs pinned direct Python dependencie
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-`--warm-models` prepares Docling and downloads the local BGE Small English embeddings and Gemma tokenizer. Without those downloads, retrieval uses clause references and keywords and preflight token counts use an estimate. Models, evidence caches and SQLite state live under ignored `var/`.
+Setup downloads the pinned Gemma tokenizer for local token counting. `--warm-models` also prepares Docling and downloads the local BGE Small English embeddings. If the embedding weights are unavailable, retrieval uses direct links and document context. Models, evidence caches and SQLite state live under ignored `var/`.
 
 ### Model configuration
 
 Google AI Studio uses Gemma 4 31B for clause assessment and Gemma 4 26B A4B for the deal summary. Add the key to your local `.env`.
 
 ```dotenv
-MODEL_PROVIDER=google
-LLM_MODEL=gemma-4-31b-it
 GEMINI_API_KEY=your_key_here
 ```
 
 Use a [Google AI Studio API key](https://aistudio.google.com/api-keys) from a free-tier project and check its [active rate limits](https://aistudio.google.com/rate-limit). Google lists [Gemma 4 input and output as free](https://aistudio.google.com/docs/pricing#gemma-4). Verity validates the reply locally and uses thinking for assessments by default. Keep credentials in `.env` or the backend environment.
 
-To use the same Gemma 4 31B model through OpenRouter, change these values in `.env` and use **Retry review**.
+Each model task allows up to three calls for temporary failures. The main assessment and deal summary can each use one of those calls for correction. An invalid attachment section stops the review for inspection and retry. Verity respects Google’s retry timing. See [.env.example](.env.example) to change either Google model.
 
-```dotenv
-MODEL_PROVIDER=openrouter
-LLM_MODEL=google/gemma-4-31b-it:free
-OPENROUTER_API_KEY=your_key_here
-```
+The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
 
-Verity requires an explicitly `:free` OpenRouter model and requests zero-priced providers. Each model task allows up to three calls for temporary failures, with one correction for an invalid response. Verity respects provider retry times. See [.env.example](.env.example).
+For Gemma 4 projects with tight quotas, two optional settings control how Verity sends assessment requests. `ASSESSMENT_INPUT_TOKEN_BUDGET` limits the size of one request by grouping related clauses. `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` sets a local per-minute limit, so Verity can wait between requests or retries. Use your project’s allowance in AI Studio when setting either value.
 
-Set `SUMMARY_MODEL` to override the deal summary model for the selected provider. The assessment returns passage IDs. Verity attaches the stored source text and checks the selected evidence and policy references.
-
-Verity counts the instructions, evidence and response schema locally before generation. Set `ASSESSMENT_INPUT_TOKEN_BUDGET` to split oversized reviews into groups of related clauses. Set `ASSESSMENT_INPUT_TOKENS_PER_MINUTE` to pace requests and retries for the assessment model in this process. Use the allowance shown for your project in AI Studio. The provider can also count requests from other apps or processes. Verity logs reported quota categories and validates the complete review before making it available.
+If an amendment requires a full review of a supporting PDF and its linked clauses exceed the input limit, Verity checks the attachment in sections first. The matter assessment uses those findings and their original source passages. A failed or unreadable required section keeps the review incomplete.
 
 `CURRENT_DATE` defaults to **4 November 2026**, the exercise’s assessment date.
 
 ## Review a matter
 
-1. Select **New run**, choose a deal and enter a run title in the popup. Select **Continue**.
-2. Check the linked supporting documents. Drag in files or select **Add files** to attach PDFs, DOCX files, PNGs or JPEGs. Start the review and follow its progress on Home. The app loads deal details, redlines and the cover note from the registry.
+1. Select **New run**, choose a deal and enter a run title. Select **Continue** to upload files or **Use demo documents** to load the supplied redlines, cover note and linked files.
+2. On **Upload documents**, drop or choose one tracked-changes DOCX under **Markup**. You can also attach supporting PDFs, DOCX files, PNGs or JPEGs. Deal details come from the registry. Start the review and follow its progress on Home.
    The queue shows **Processing** while Verity works, **Ready for review** when the assessment is available, and **In progress** once Commercial Counsel opens it for review.
 3. Open the review. Start with material findings and the recommended next step. Inspect each clause's original/proposed text, assessment, conditions and citations.
 4. Open required sources and confirm clause assessments. Overrides require a reason. Each unchanged source document counts once per person. On completion, record the next action and one reason for the matter.
@@ -108,13 +100,11 @@ The supported scope is new similarly structured matters under this contract poli
 npm --prefix frontend run build
 ```
 
-The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. The retrieval test preserved all amendments and 31 checked source locations, reducing serialized assessment inputs by 59% across the pack compared with sending the full extracted evidence.
-
-Gemma 4 31B through OpenRouter hit the shared provider limit on the synthetic Velora matter, including with the smaller retrieved context.
+The test suite checks software behaviour using synthetic fixtures and mocked model responses. Local extraction processed all 20 supplied files and found 49 amendments across eight matters. PDF passages retain their original page numbers.
 
 Direct Google AI Studio returned a draft assessment for Velora using 15,017 input tokens. Validation flagged policy citations and role codes. The correction and later attempts were limited by Google’s input-token quota and service availability. The extracted amendments and evidence remain available for retry.
 
-After switching to passage IDs, Velora’s direct Google attempt stopped on 503 and 429 responses, and OpenRouter rate-limited the fallback. Neither returned a new assessment. The separate lighter-model check was also blocked by the providers. Local tests verify that selected passages are copied exactly and unknown IDs are rejected.
+After switching to passage IDs, Velora’s next Google AI Studio attempt stopped on 503 and 429 responses. The separate lighter-model check was also blocked by service availability. Local tests verify that selected passages are copied exactly and unknown IDs are rejected.
 
 - [Code map](docs/code-map.md): follow one run from input to export.
 - [Future state](docs/discovery/future-state.md) and [design decisions](docs/decisions.md): intended workflow and rationale.
@@ -126,10 +116,12 @@ Generated state and models are under `var/`. Preserve that directory to retain r
 
 ## Current limits
 
-Counsel checks each proposal against the cited source and verifies OCR wording and numbers against the original. The app flags unsupported revisions, unreadable evidence and provider failures. Broader legal accuracy and time savings require further evaluation.
+Verity reads the saved text directly from a clean DOCX. A scanned signed agreement needs local OCR, which can misread a number or miss a qualifier. Verity links back to the original page so counsel can verify the wording and check whether the prior agreement applies to this deal. The markup upload separately requires tracked text edits so Word’s recorded insertions and deletions can establish the proposed changes.
+
+Counsel confirms each assessment against its sources. The app flags unsupported revisions, unreadable evidence and provider failures. Broader legal accuracy and time savings require further evaluation.
 
 Production authentication, external integrations, deployment, revised agreement generation and an additional local decision model are outside v1.
 
-Supporting uploads allow five files of up to 10 MB each and 30 MB total. Saved originals live under `var/uploads/` with their review. Starting a review can send extracted source text to the configured model provider.
+Uploads allow one current markup and up to five supporting files, with a 10 MB limit per file and 30 MB total. Saved originals live under `var/uploads/` with their review. Starting a review can send extracted source text to the configured model provider.
 
 The merchant search selects a deal from the eight supplied matter records, used as a mock deal registry. `data/input-buckets.json` groups supplied files by purpose. The manifest records their file formats.

@@ -1,4 +1,4 @@
-"""One model connection for the two reasoning tasks. No tools or paid fallback."""
+"""Google AI Studio connection for assessment and deal summaries."""
 from collections import deque
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -18,6 +18,7 @@ MAX_RETRY_DELAY = 60
 TOKEN_WINDOW_SECONDS = 60
 GEMMA_TOKENIZER_REPO = 'google/gemma-4-31B-it'
 GEMMA_TOKENIZER_REVISION = 'f9f0d37ca6118564faf96f6e3b7154841d074b4b'
+GEMMA_TOKENIZER_PATH = Path('var/models/gemma/tokenizer.json')
 _input_windows = {}
 _input_window_lock = Lock()
 
@@ -48,11 +49,6 @@ def _retry_delay(headers=None, *, rate_limited=False, retry_hint=None) -> float 
                 delays.append((retry_at - now).total_seconds())
             except (TypeError, ValueError, OverflowError):
                 pass
-    if rate_limited and (reset := headers.get('X-RateLimit-Reset')):
-        try:
-            delays.append(float(reset) / 1000 - now.timestamp())
-        except ValueError:
-            pass
     default = TOKEN_WINDOW_SECONDS if rate_limited else 1.0
     delay = max((max(0.0, value) for value in delays if math.isfinite(value)), default=default)
     # Long waits leave the review available for a later manual retry.
@@ -103,9 +99,9 @@ def _http_failure(code: int, headers, *, retry_hint: float | None = None,
     return ModelError(f'The review service returned HTTP {code}.', retry_delay=delay, http_status=code)
 
 
-def _pace_input(provider: str, key: str, model: str, tokens: int, limit: int) -> float:
+def _pace_input(key: str, model: str, tokens: int, limit: int) -> float:
     """Reserve enough local quota for this request, including attempts that later fail."""
-    identity = (provider, hashlib.sha256(key.encode()).digest(), model)
+    identity = (hashlib.sha256(key.encode()).digest(), model)
     started = time.monotonic()
     while True:
         with _input_window_lock:
@@ -130,10 +126,11 @@ def _json_instructions(instructions: str, schema: dict) -> str:
     return instructions + '\nReturn one raw JSON object matching this schema, with no surrounding prose:\n' + schema_text
 
 
-def warm_gemma_tokenizer(state_dir: Path):
+def warm_gemma_tokenizer(root: Path):
     from huggingface_hub import hf_hub_download
-    hf_hub_download(GEMMA_TOKENIZER_REPO, 'tokenizer.json', revision=GEMMA_TOKENIZER_REVISION,
-                    token=False, local_dir=state_dir / 'models' / 'gemma')
+    path = root / GEMMA_TOKENIZER_PATH
+    hf_hub_download(GEMMA_TOKENIZER_REPO, path.name, revision=GEMMA_TOKENIZER_REVISION,
+                    token=False, local_dir=path.parent)
 
 
 @lru_cache(maxsize=2)
@@ -144,23 +141,16 @@ def _gemma_tokenizer(path: Path):
     return Tokenizer.from_file(str(path))
 
 
-def count_prompt(state_dir: Path | None, model: str, system: str, content: str,
-                 native_schema: dict | None) -> tuple[int, str]:
-    parts = [system, content]
-    if native_schema is not None:
-        parts.append(json.dumps(native_schema, ensure_ascii=False, separators=(',', ':')))
-    # Count every prompt component and allow for chat framing. Providers report
-    # their own billed count after generation because server-side framing can vary.
+def count_prompt(root: Path, system: str, content: str) -> int:
+    try:
+        tokenizer = _gemma_tokenizer(root / GEMMA_TOKENIZER_PATH)
+    except FileNotFoundError:
+        raise ModelError('Run ./scripts/setup.sh to install the Gemma tokenizer, then retry.',
+                         'needs_configuration') from None
+    # The provider adds chat framing around the instructions and input.
     framing = 16
-    if state_dir is not None and model.removeprefix('google/').startswith('gemma-4-'):
-        try:
-            tokenizer = _gemma_tokenizer(state_dir / 'models' / 'gemma' / 'tokenizer.json')
-        except FileNotFoundError:
-            pass
-        else:
-            return framing + sum(len(tokens.ids) for tokens in tokenizer.encode_batch(
-                parts, add_special_tokens=False)), 'gemma_tokenizer'
-    return framing + sum(math.ceil(len(part.encode('utf-8')) / 3) for part in parts), 'byte_estimate'
+    return framing + sum(len(tokens.ids) for tokens in tokenizer.encode_batch(
+        [system, content], add_special_tokens=False))
 
 
 def _input_limit(value: str | None, variable: str) -> int | None:
@@ -176,6 +166,9 @@ def _request_limits(config: dict, task: str) -> tuple[int | None, int | None]:
     same_model = task == 'assessment' or config['summary_model'] == config['model']
     per_minute = _input_limit(config.get('assessment_tokens_per_minute'), 'ASSESSMENT_INPUT_TOKENS_PER_MINUTE') if same_model else None
     allowance = min((limit for limit in (budget, per_minute) if limit is not None), default=None)
+    model = config['model'] if task == 'assessment' else config['summary_model']
+    if allowance is not None and not model.startswith('gemma-4-'):
+        raise ModelError('Local token limits require a Gemma 4 model.', 'needs_configuration')
     return allowance, per_minute
 
 
@@ -184,97 +177,68 @@ def assessment_allowance(settings: Settings) -> int | None:
     return allowance
 
 
-def _format_request(state_dir: Path | None, model: str, instructions: str, payload: dict, schema: dict):
+def _format_request(model: str, instructions: str, payload: dict, schema: dict) -> tuple[str, str]:
     content = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
-    is_gemma = model.removeprefix('google/').startswith('gemma-4-')
-    system = _json_instructions(instructions, schema) if is_gemma else instructions
-    tokens, method = count_prompt(state_dir, model, system, content, None if is_gemma else schema)
-    return system, content, {'preflight_input_tokens': tokens, 'preflight_count_method': method}
+    system = _json_instructions(instructions, schema) if model.startswith('gemma-4-') else instructions
+    return system, content
 
 
 def assessment_input_tokens(settings: Settings, *, instructions: str, payload: dict, schema: dict) -> int:
     model = settings.model_config()['model']
-    _, _, metrics = _format_request(settings.state_dir, model, instructions, payload, schema)
-    return metrics['preflight_input_tokens']
+    system, content = _format_request(model, instructions, payload, schema)
+    return count_prompt(settings.root, system, content)
 
 
 def generate(settings: Settings, *, instructions: str, payload: dict, schema: dict, task: str):
     config = settings.model_config()
     model = config['summary_model'] if task == 'summary' else config['model']
     if not config['key']:
-        variable = 'OPENROUTER_API_KEY' if config['provider'] == 'openrouter' else 'GEMINI_API_KEY'
-        raise ModelError(f'Add {variable} to the local .env file, then retry.', 'needs_configuration')
-    if config['provider'] not in {'google', 'openrouter'}:
-        raise ModelError('Unknown model provider. Configure openrouter or google.', 'needs_configuration')
-    if config['provider'] == 'openrouter' and not model.endswith(':free'):
-        raise ModelError('This prototype requires an explicitly free OpenRouter endpoint. Choose a :free model.', 'needs_configuration')
+        raise ModelError('Add GEMINI_API_KEY to the local .env file, then retry.', 'needs_configuration')
     effort = config['assessment_effort'] if task == 'assessment' else config['summary_effort']
     output_limit = 16000 if task == 'assessment' else 1600
-    google_gemma = config['provider'] == 'google' and model.startswith('gemma-4-')
-    router_gemma = config['provider'] == 'openrouter' and model.startswith('google/gemma-4-')
-    system, content, request_metrics = _format_request(settings.state_dir, model, instructions, payload, schema)
-    prompt_tokens = request_metrics['preflight_input_tokens']
+    is_gemma = model.startswith('gemma-4-')
+    system, content = _format_request(model, instructions, payload, schema)
     allowance, per_minute = _request_limits(config, task)
-    if allowance is not None and prompt_tokens > allowance:
-        error = ModelError(f'This review needs about {prompt_tokens:,} input tokens. The configured allowance is '
-                           f'{allowance:,}. Ask your Verity administrator to check the model limit.',
-                           'needs_configuration')
-        error.request_metrics = request_metrics
-        raise error
-    if per_minute is not None:
-        wait = _pace_input(config['provider'], config['key'], model, prompt_tokens, per_minute)
-        request_metrics['preflight_wait_seconds'] = wait
+    request_metrics = {}
+    if is_gemma:
+        prompt_tokens = count_prompt(settings.root, system, content)
+        request_metrics = {'preflight_input_tokens': prompt_tokens, 'preflight_count_method': 'gemma_tokenizer'}
+        if allowance is not None and prompt_tokens > allowance:
+            error = ModelError(f'This review needs about {prompt_tokens:,} input tokens. The configured allowance is '
+                               f'{allowance:,}. Ask your Verity administrator to check the model limit.',
+                               'needs_configuration')
+            error.request_metrics = request_metrics
+            raise error
+        if per_minute is not None:
+            wait = _pace_input(config['key'], model, prompt_tokens, per_minute)
+            request_metrics['preflight_wait_seconds'] = wait
     start = time.monotonic()
     try:
-        if config['provider'] == 'openrouter':
-            response_format = {'type': 'json_schema', 'json_schema': {'name': task, 'strict': False, 'schema': schema}}
-            routing = {'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0}}
-            if router_gemma:
-                # The free Gemma routes support JSON mode. The task validates the schema locally.
-                response_format = {'type': 'json_object'}
-                routing['require_parameters'] = True
-            response = httpx.post('https://openrouter.ai/api/v1/chat/completions',
-                headers={'Authorization': f"Bearer {config['key']}", 'Content-Type': 'application/json'},
-                json={'model': model, 'messages': [
-                    {'role': 'system', 'content': system},
-                    {'role': 'user', 'content': content}],
-                    'response_format': response_format,
-                    'reasoning': {'effort': effort, 'exclude': True},
-                    'max_tokens': output_limit,
-                    'provider': routing},
-                timeout=240)
-            if response.status_code >= 400:
-                raise _http_failure(response.status_code, response.headers)
-            body = response.json()
-            text = body['choices'][0]['message'].get('content')
-            usage = body.get('usage', {})
-            actual_model = body.get('model', model)
+        from google import genai
+        client = genai.Client(enterprise=False, api_key=config['key'],
+                              http_options={'timeout': 240000, 'retry_options': {'attempts': 1}})
+        if is_gemma:
+            # Hosted Gemma accepts only high (thinking on) or minimal (off).
+            effort = 'high' if effort == 'high' else 'minimal'
+            response = client.models.generate_content(
+                model=model, contents=content,
+                config={'system_instruction': system,
+                        'thinking_config': {'thinking_level': effort}, 'max_output_tokens': output_limit},
+            )
+            text = response.text
+            usage_object = response.usage_metadata
+            actual_model = response.model_version or model
         else:
-            from google import genai
-            client = genai.Client(enterprise=False, api_key=config['key'],
-                                  http_options={'timeout': 240000, 'retry_options': {'attempts': 1}})
-            if google_gemma:
-                # Hosted Gemma accepts only high (thinking on) or minimal (off).
-                effort = 'high' if effort == 'high' else 'minimal'
-                response = client.models.generate_content(
-                    model=model, contents=content,
-                    config={'system_instruction': system,
-                            'thinking_config': {'thinking_level': effort}, 'max_output_tokens': output_limit},
-                )
-                text = response.text
-                usage_object = response.usage_metadata
-                actual_model = response.model_version or model
-            else:
-                response = client.interactions.create(model=model, system_instruction=system,
-                    input=content, generation_config={'thinking_level': effort, 'max_output_tokens': output_limit},
-                    response_format={'type': 'text', 'mime_type': 'application/json', 'schema': schema})
-                text = response.output_text
-                usage_object = getattr(response, 'usage', None)
-                actual_model = model
-            usage = usage_object.model_dump(mode='json') if hasattr(usage_object, 'model_dump') else {}
+            response = client.interactions.create(model=model, system_instruction=system,
+                input=content, generation_config={'thinking_level': effort, 'max_output_tokens': output_limit},
+                response_format={'type': 'text', 'mime_type': 'application/json', 'schema': schema})
+            text = response.output_text
+            usage_object = getattr(response, 'usage', None)
+            actual_model = model
+        usage = usage_object.model_dump(mode='json') if hasattr(usage_object, 'model_dump') else {}
         if not text or not text.strip():
             raise ModelError('The model returned no final answer.', 'review_required')
-        if google_gemma:
+        if is_gemma:
             # Tolerate a single Markdown fence around the entire JSON object.
             fenced = re.fullmatch(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```', text.strip(), re.DOTALL | re.IGNORECASE)
             if fenced:
@@ -287,7 +251,7 @@ def generate(settings: Settings, *, instructions: str, payload: dict, schema: di
             exc.request_metrics = request_metrics
             raise
         if isinstance(exc, json.JSONDecodeError):
-            error = ModelError('The model returned malformed JSON.', 'review_required')
+            error = ModelError('The model returned malformed JSON. Return one complete JSON object.', 'review_required')
         elif isinstance(exc, (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)):
             error = ModelError('The model service could not be reached. Check connectivity and retry.', retry_delay=1.0)
         elif isinstance(code, int) and code >= 400:

@@ -1,4 +1,4 @@
-"""Bounded handling of supporting documents submitted with a new review."""
+"""Validate and store the markup and supporting files for a new review."""
 from pathlib import Path
 from shutil import copyfileobj, rmtree
 from uuid import uuid4
@@ -26,12 +26,12 @@ class UploadTooLarge(MultiPartException):
     pass
 
 
-async def read_upload_form(request: Request) -> FormData:
+async def read_upload_form(request: Request, *, require_markup: bool) -> FormData:
     # The custom header requires a cross-origin browser request to preflight.
     if request.headers.get('x-verity-upload') != '1':
-        raise HTTPException(403, 'Submit files from the supporting documents page.')
+        raise HTTPException(403, 'Submit files from the upload documents page.')
     if request.headers.get('content-type', '').split(';', 1)[0].strip().lower() != 'multipart/form-data':
-        raise HTTPException(415, 'Submit supporting files as a multipart form.')
+        raise HTTPException(415, 'Submit documents as a multipart form.')
 
     async def bounded_body():
         size = 0
@@ -42,15 +42,15 @@ async def read_upload_form(request: Request) -> FormData:
             yield chunk
 
     try:
-        return await MultiPartParser(request.headers, bounded_body(), max_files=MAX_FILES,
+        return await MultiPartParser(request.headers, bounded_body(), max_files=MAX_FILES + int(require_markup),
                                      max_fields=3, max_part_size=1024).parse()
     except UploadTooLarge:
-        raise HTTPException(413, 'Choose supporting files totalling 30 MB or less.') from None
+        raise HTTPException(413, 'Choose files totalling 30 MB or less.') from None
     except MultiPartException:
         raise HTTPException(400, 'Choose up to five supporting files and try again.') from None
 
 
-def validate_document(path: Path) -> str:
+def validate_document(path: Path, *, is_markup: bool) -> str:
     suffix = path.suffix.lower()
     try:
         if suffix == '.pdf':
@@ -68,7 +68,9 @@ def validate_document(path: Path) -> str:
             with ZipFile(path) as archive:
                 if any(name.lower().endswith('/vbaproject.bin') for name in archive.namelist()):
                     raise HTTPException(415, 'Choose a Word document without macros.')
-            parse_docx(path)
+            parsed = parse_docx(path)
+            if is_markup and not any(paragraph['changed'] for paragraph in parsed['paragraphs']):
+                raise HTTPException(422, 'Choose a Word document with tracked text changes.')
             return 'docx'
         with Image.open(path) as image:
             if image.format != IMAGE_FORMATS[suffix]:
@@ -83,24 +85,30 @@ def validate_document(path: Path) -> str:
         raise HTTPException(422, f'“{path.name}” could not be read as a {suffix[1:].upper()} file.') from None
 
 
-def save_uploads(root: Path, files: list[UploadFile]) -> list[DocumentInput]:
-    if not 1 <= len(files) <= MAX_FILES:
-        raise HTTPException(422, 'Choose between one and five supporting files.')
-    if any(not file.size or file.size > MAX_FILE_BYTES for file in files):
+def save_uploads(root: Path, files: list[UploadFile], *, markup: UploadFile | None) -> list[DocumentInput]:
+    if len(files) > MAX_FILES:
+        raise HTTPException(422, 'Choose up to five supporting files.')
+    uploads = [(file, False) for file in files]
+    if markup is not None:
+        uploads.insert(0, (markup, True))
+    if any(not file.size or file.size > MAX_FILE_BYTES for file, _ in uploads):
         raise HTTPException(413, 'Each file must contain data and be 10 MB or less.')
-    if sum(file.size for file in files) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, 'Choose supporting files totalling 30 MB or less.')
+    if sum(file.size for file, _ in uploads) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, 'Choose files totalling 30 MB or less.')
 
     root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     root.mkdir(mode=0o700)
     try:
         documents = []
-        for file in files:
+        for file, is_markup in uploads:
             name = file.filename or ''
             if (not name or len(name.encode()) > 180 or '/' in name or '\\' in name
                     or any(ord(char) < 32 or ord(char) == 127 for char in name)):
                 raise HTTPException(422, 'Rename the file using a short filename, then try again.')
-            if Path(name).suffix.lower() not in {'.pdf', '.docx', *IMAGE_FORMATS}:
+            suffix = Path(name).suffix.lower()
+            if is_markup and suffix != '.docx':
+                raise HTTPException(415, 'Choose a tracked-changes Word (.docx) file for the current markup.')
+            if suffix not in {'.pdf', '.docx', *IMAGE_FORMATS}:
                 raise HTTPException(415, 'Choose PDF, DOCX, PNG or JPEG files.')
             source_id = uuid4().hex
             path = root / source_id / name
@@ -109,7 +117,9 @@ def save_uploads(root: Path, files: list[UploadFile]) -> list[DocumentInput]:
                 copyfileobj(file.file, target)
             documents.append(DocumentInput(
                 document_id=source_id, filename=f'{UPLOADED_SOURCE_PREFIX}/{source_id}/{name}',
-                type=validate_document(path), role='supporting', bucket='supporting',
+                type=validate_document(path, is_markup=is_markup),
+                role='markup' if is_markup else 'supporting',
+                bucket='redlines' if is_markup else 'supporting',
             ))
         return documents
     except Exception:

@@ -171,9 +171,10 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     finish_review(run)
     original = deepcopy(run['clauses'][0]['original_assessment'])
     old,new = override_clause(run,'new-amendment',ClauseUpdate(expected_version=1,
-        recommendation='counter',rationale='Use the standard wording.',counter_language='Original wording.'))
+        recommendation='counter',rationale='Use the standard wording.'))
     assert old['recommendation'] == 'accept'
     assert new['recommendation'] == 'counter'
+    assert new['counter_language'] is None
     assert run['clauses'][0]['original_assessment'] == original
     assert run['clauses'][0]['counsel_comment'] == 'Use the standard wording.'
     assert not run['reviewed']
@@ -212,6 +213,17 @@ def test_override_cannot_change_to_a_wrong_but_existing_escalation_role(tmp_path
             recommendation='escalate',rationale='Use a different team.',approval_roles=['HIS']))
 
 
+@pytest.mark.parametrize(('policy_ref', 'roles'), [('PB-01', ['GC']), ('PB-06', ['CR', 'FIN'])])
+def test_override_to_escalate_uses_the_cited_route(tmp_path, policy_ref, roles):
+    run = ready_run(Store(tmp_path / 'reviews.sqlite3'), action='counter',
+                    classification='outside_playbook', policy_ref=policy_ref)
+    run['clauses'][0]['assessment']['counter_language'] = 'An alternative for negotiation.'
+    _, new = override_clause(run, 'new-amendment', ClauseUpdate(expected_version=1,
+        recommendation='escalate', rationale='The merchant insists on its proposed wording.'))
+    assert new['approval_roles'] == roles
+    assert new['counter_language'] is None
+
+
 def test_identified_hard_line_cannot_be_waived_through_override(tmp_path):
     run = ready_run(Store(tmp_path / 'reviews.sqlite3'),action='counter',classification='non_negotiable',hard_line=True)
     for action in ['accept','escalate']:
@@ -220,7 +232,7 @@ def test_identified_hard_line_cannot_be_waived_through_override(tmp_path):
                 recommendation=action,rationale='Please waive this.',approval_roles=['GC']))
 
 
-def test_joint_escalation_requires_each_named_role_and_evidence_review(tmp_path):
+def test_joint_escalation_requires_each_named_role_without_document_openings(tmp_path):
     run = ready_run(Store(tmp_path / 'reviews.sqlite3'),action='escalate',classification='within_fallback',
                     roles=['CR','FIN'],policy_ref='PB-06',fallback_id='PB-06-B')
     with pytest.raises(WorkflowError,match='Complete'):
@@ -229,12 +241,8 @@ def test_joint_escalation_requires_each_named_role_and_evidence_review(tmp_path)
     submission = submit_escalation(run,'counsel-demo')
     assert next_step(run) == 'escalate'
     req = EscalationDecision(amendment_id='new-amendment',actor_id='cr-demo',decision='approve',reason='Approved these exact terms.')
-    with pytest.raises(WorkflowError,match='Open the submitted documents'):
-        decide_escalation(run,submission['id'],req)
-    open_submission_evidence(run,'cr-demo')
     decide_escalation(run,submission['id'],req)
     assert next_step(run) == 'escalate'
-    open_submission_evidence(run,'fin-demo')
     req.actor_id='fin-demo'
     decide_escalation(run,submission['id'],req)
     assert next_step(run) == 'ready_to_sign'

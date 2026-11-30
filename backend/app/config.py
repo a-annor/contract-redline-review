@@ -28,20 +28,11 @@ class Settings:
     def model_config(self) -> dict:
         # Reload the local file so adding a key does not require a server restart.
         load_dotenv(self.root / '.env', override=True)
-        provider = os.environ.get('MODEL_PROVIDER', 'google')
-        default_model = 'google/gemma-4-31b-it:free' if provider == 'openrouter' else 'gemma-4-31b-it'
-        assessment_model = os.environ.get('LLM_MODEL', default_model)
-        default_summary = 'gemma-4-26b-a4b-it' if provider == 'google' else assessment_model
-        summary_model = os.environ.get('SUMMARY_MODEL') or default_summary
-        if provider == 'google':
-            # The same Gemma model can be configured using its OpenRouter alias.
-            assessment_model = assessment_model.removeprefix('google/').removesuffix(':free')
-            summary_model = summary_model.removeprefix('google/').removesuffix(':free')
         return {
-            'provider': provider,
-            'key': os.environ.get('OPENROUTER_API_KEY' if provider == 'openrouter' else 'GEMINI_API_KEY', ''),
-            'model': assessment_model,
-            'summary_model': summary_model,
+            'provider': 'google',
+            'key': os.environ.get('GEMINI_API_KEY', ''),
+            'model': os.environ.get('LLM_MODEL') or 'gemma-4-31b-it',
+            'summary_model': os.environ.get('SUMMARY_MODEL') or 'gemma-4-26b-a4b-it',
             'assessment_effort': os.environ.get('ASSESSMENT_REASONING', 'high'),
             'summary_effort': os.environ.get('SUMMARY_REASONING', 'low'),
             'assessment_token_budget': os.environ.get('ASSESSMENT_INPUT_TOKEN_BUDGET', '').strip(),

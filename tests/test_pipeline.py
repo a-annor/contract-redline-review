@@ -8,7 +8,7 @@ import pytest
 from backend.app import pipeline
 from backend.app.config import Settings
 from backend.app.model_client import ModelError
-from backend.app.models import ExtractionResult
+from backend.app.models import Evidence, ExtractionResult, ProcessingIssue
 from backend.app.store import Store
 from tests.test_workflow import ready_run
 
@@ -68,6 +68,30 @@ def test_missing_key_preserves_extraction_for_retry(review, monkeypatch):
     pipeline.process_run(settings, store, run_id)
     assert calls == ['extract']
     assert store.get(run_id)['status'] == 'ready'
+
+
+@pytest.mark.parametrize(('recommendation', 'roles', 'status'), [
+    ('accept', ['CC'], 'ready'),
+    ('accept', ['CC', 'GC'], 'review_required'),
+    ('accept', ['UNKNOWN'], 'review_required'),
+    ('escalate', ['CC'], 'review_required'),
+])
+def test_counsel_acceptance_needs_no_escalation(review, monkeypatch, recommendation, roles, status):
+    settings, store, run_id, valid, _ = review
+    valid['clauses'][0].update(recommendation=recommendation, approval_roles=roles)
+
+    def respond(*args, task, **kwargs):
+        return (valid if task == 'assessment' else summary()), trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    pipeline.process_run(settings, store, run_id)
+    run = store.get(run_id)
+    assert run['status'] == status
+    if status == 'ready':
+        assert run['clauses'][0]['assessment']['approval_roles'] == []
+        assert [call['task'] for call in run['model_runs']] == ['assessment', 'summary']
+    else:
+        assert any('invalid escalation role' in error for error in run['validation_errors'])
 
 
 def test_invalid_assessment_has_one_correction_with_feedback(review, monkeypatch):
@@ -132,6 +156,20 @@ def test_assessment_transport_and_one_correction_share_three_attempts(review, mo
     assert not store.get(run_id)['clauses']
 
 
+def test_correction_keeps_complete_feedback_that_fits(monkeypatch):
+    from backend.app import model_client
+    from backend.app.skills.matter_assessment import fit_validation_feedback
+
+    monkeypatch.setattr(model_client, 'assessment_allowance', lambda settings: 3)
+    monkeypatch.setattr(model_client, 'assessment_input_tokens', lambda *args, payload, **kwargs:
+                        sum(len(message.split()) for message in payload['validation_feedback']))
+    original = ['This whole message cannot fit.', 'Fix the citation.']
+    payload = {'validation_feedback': original}
+    fit_validation_feedback(None, payload, '', {})
+    assert payload['validation_feedback'] == ['Fix the citation.']
+    assert len(original) == 2
+
+
 @pytest.mark.parametrize('outcome', ['ready', 'rate_limited', 'review_required'])
 def test_oversized_assessment_validates_linked_batches_before_releasing_review(review, monkeypatch, outcome):
     from backend.app import model_client
@@ -148,6 +186,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             'id': key, 'clause_ref': clause_ref, 'proposed_text': 'Proposed wording.', 'evidence_ids': [evidence_id],
         }))
         snapshot.evidence.append(source.model_copy(update={'id': evidence_id, 'locator': f'clause {clause_ref}'}))
+    monkeypatch.setenv('LLM_MODEL', 'gemma-4-31b-it')
     monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '2')
     monkeypatch.setattr(model_client, 'assessment_input_tokens', lambda *args, payload, **kwargs: len(payload['actual_amendments']))
     requests = []
@@ -190,6 +229,82 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             assert attempt['batch'] == 2 and attempt['http_status'] == 429 and attempt['quotas'] == ['daily']
 
 
+@pytest.mark.parametrize('outcome', ['ready', 'unreadable', 'rate_limited', 'uncited', 'invalid_section'])
+def test_oversized_required_pdf_is_read_by_section_before_assessment(review, monkeypatch, outcome):
+    from backend.app import model_client
+
+    settings, store, run_id, valid, _ = review
+    run = store.get(run_id)
+    run['matter']['documents'] = [{'document_id': 'merchant-paper', 'filename': 'terms.pdf', 'type': 'pdf'}]
+    store.save(run)
+    snapshot = pipeline.extract_matter()
+    amendment, = snapshot.amendments
+    amendment.clause_ref = '11.2'
+    amendment.proposed_text = 'The merchant terms apply and prevail over this Agreement.'
+    for number, text in enumerate(['Scope', 'Effective date', 'Restricts external notices.', 'Audit', 'Execution'], 1):
+        snapshot.evidence.append(Evidence(
+            id=f'paper-{number}', source_id='merchant-paper', kind='pdf', page=number,
+            source_name='terms.pdf', locator=f'page {number}', text=text, section_heading=number != 3,
+        ))
+    if outcome == 'unreadable':
+        snapshot.issues.append(ProcessingIssue(id='unreadable', source_id='merchant-paper',
+                                              message='No readable text on page 6.'))
+
+    def count(*args, payload, **kwargs):
+        if 'passages' in payload:
+            return 2 + len(payload['passages']) + len(payload.get('context', []))
+        return sum(item['source_id'] == 'merchant-paper' for item in payload['evidence'])
+
+    scanned, assessments = [], []
+
+    def respond(*args, task, payload, **kwargs):
+        if task == 'summary':
+            return summary(), trace(task)
+        if 'passages' in payload:
+            scanned.extend(item['page'] for item in payload['passages'])
+            if outcome == 'rate_limited' and len(scanned) > 2:
+                raise ModelError('Daily allowance reached.', 'rate_limited')
+            findings = [{'text': 'The attachment restricts notices.', 'evidence_ids': [item['id']],
+                         'policy_refs': ['PB-09']}
+                        for item in payload['passages'] if item['page'] == 3]
+            if findings and outcome == 'invalid_section':
+                findings[0]['evidence_ids'] = ['P999']
+            return {'findings': findings}, trace(task)
+        assessments.append(payload)
+        finding, = payload['attachment_findings']
+        clause = deepcopy(valid['clauses'][0])
+        clause.update(classification='non_negotiable', recommendation='reject', policy_refs=['G6', 'PB-09'])
+        if outcome != 'uncited':
+            clause['citations'].append({'evidence_id': finding['evidence_ids'][0]})
+        return {'clauses': [clause]}, trace(task)
+
+    monkeypatch.setenv('LLM_MODEL', 'gemma-4-31b-it')
+    monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '4')
+    monkeypatch.setenv('ASSESSMENT_INPUT_TOKENS_PER_MINUTE', '')
+    monkeypatch.setattr('backend.app.skills.retrieve_evidence.similarity_scores',
+                        lambda *args: [{'paper-2': 1.0}])
+    monkeypatch.setattr(model_client, 'assessment_input_tokens', count)
+    monkeypatch.setattr(model_client, 'generate', respond)
+    pipeline.process_run(settings, store, run_id)
+
+    run = store.get(run_id)
+    if outcome == 'ready':
+        assert run['status'] == 'ready' and scanned == [1, 2, 3, 4, 5]
+        assert len(assessments) == 1
+        passages = [item['locator'] for item in assessments[0]['evidence'] if item['source_id'] == 'merchant-paper']
+        assert passages == ['page 1', 'page 2', 'page 3', 'page 5']
+        clause, = run['clauses']
+        assert any(citation['evidence_id'] == 'paper-3' for citation in clause['assessment']['citations'])
+        assert {item['id'] for item in run['evidence']} >= {f'paper-{n}' for n in range(1, 6)}
+    else:
+        assert run['status'] == ('rate_limited' if outcome == 'rate_limited' else 'review_required')
+        assert not run['clauses']
+        if outcome != 'uncited':
+            assert not assessments
+        if outcome == 'unreadable':
+            assert not scanned
+
+
 def test_summary_shares_retry_budget_and_retains_successful_assessment(review, monkeypatch):
     settings, store, run_id, valid, _ = review
     tasks, delays = [], []
@@ -209,6 +324,25 @@ def test_summary_shares_retry_budget_and_retains_successful_assessment(review, m
     assert delays == [3]
     run = store.get(run_id)
     assert run['status'] == 'ready' and run['clauses'] and run['summary']['stale']
+
+
+def test_summary_correction_names_the_required_fields(review, monkeypatch):
+    settings, store, run_id, valid, _ = review
+    feedback = []
+
+    def respond(*args, task, payload, **kwargs):
+        if task == 'assessment':
+            return valid, trace(task)
+        feedback.append(payload.get('validation_feedback'))
+        if len(feedback) == 1:
+            return {'summary': summary()['text']}, trace(task)
+        return summary(), trace(task)
+
+    monkeypatch.setattr('backend.app.model_client.generate', respond)
+    pipeline.process_run(settings, store, run_id)
+    assert len(feedback) == 2 and feedback[0] is None
+    assert 'text as a string' in feedback[1] and 'evidence_ids as a list' in feedback[1]
+    assert store.get(run_id)['summary']['text'] == summary()['text']
 
 
 def test_two_temporary_retries_back_off_and_stop_at_three_calls(review, monkeypatch):

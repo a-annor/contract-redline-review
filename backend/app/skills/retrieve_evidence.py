@@ -1,5 +1,6 @@
 """Keep complete amendments and retrieve cited matter evidence before assessment."""
-from collections import Counter, defaultdict
+from collections import defaultdict
+from collections.abc import Iterable
 import re
 from pathlib import Path
 
@@ -13,9 +14,11 @@ POLICY_DEFINITION = re.compile(r'definition of [“"]([^”"]+)[”"]', re.I)
 INCORPORATION = re.compile(
     r'\b(?:incorporat\w*|order of precedence|prevails?|form(?:s|ing)? (?:an? )?(?:integral )?part of)\b', re.I,
 )
-WORDS = re.compile(r"[a-z][a-z\d'-]{2,}", re.I)
-STOP_WORDS = set('the and shall this that from they with such which have their each any party agreement proposed original merchant'.split())
 SHORT_SOURCE_CHARS = 6500
+
+
+def requires_full_attachment_review(proposals: Iterable[str]) -> bool:
+    return any(INCORPORATION.search(text) for text in proposals)
 
 
 def _references(text):
@@ -28,10 +31,6 @@ def _references(text):
 def _section(locator):
     match = NUMBER.match(locator)
     return match[0].split('.')[0] if match else None
-
-
-def _terms(text):
-    return {word for word in WORDS.findall(text.lower()) if word not in STOP_WORDS}
 
 
 def _query(amendment):
@@ -131,8 +130,10 @@ def _policy_ids(evidence, related, changed_definitions, amendment_queries, *, br
     return selected
 
 
-def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
+def select_evidence(context: dict, state_dir: Path, *,
+                    reviewed_pdf_ids: set[str] | None = None) -> tuple[list[dict], str]:
     evidence, amendments = context['evidence'], context['amendments']
+    reviewed_pdf_ids = reviewed_pdf_ids or set()
     current_ids = {eid for amendment in amendments for eid in amendment['evidence_ids']}
     source_ids = {item['source_id'] for item in evidence if item['id'] in current_ids and item['kind'] == 'docx'}
     locations = [_location(a) for a in amendments]
@@ -145,7 +146,7 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
         item for item in evidence if item['kind'] == 'baseline'
     ]))
     cover_note = context['matter'].get('cover_note', '').strip()
-    imported_terms = any(INCORPORATION.search(a['proposed_text']) for a in amendments)
+    imported_terms = requires_full_attachment_review(a['proposed_text'] for a in amendments)
     if cover_note:
         related.update(_references(cover_note))
     selected = current_ids | _policy_ids(evidence, related, changed_definitions, queries,
@@ -181,36 +182,37 @@ def select_evidence(context: dict, state_dir: Path) -> tuple[list[dict], str]:
             documents[item['source_id']].append(item)
 
     long_sources = []
-    for items in documents.values():
-        # Imported terms need a whole-document conflict check, including annexes.
-        if imported_terms or sum(len(item['text']) for item in items) <= SHORT_SOURCE_CHARS:
+    nearby = {}
+    for source_id, items in documents.items():
+        # PDFs already checked in sections need only the usual anchors and matches here.
+        if source_id not in reviewed_pdf_ids and (
+            imported_terms or sum(len(item['text']) for item in items) <= SHORT_SOURCE_CHARS
+        ):
             selected.update(item['id'] for item in items)
         else:
-            # Keep the opening and closing evidence for parties, dates and signatures.
+            # Keep opening and closing pages for parties, dates and signatures.
             items.sort(key=lambda item: (item['page'] or 0, item['locator']))
-            selected.update((items[0]['id'], items[-1]['id']))
-            long_sources.append(items[1:-1])
+            first_page, last_page = items[0]['page'], items[-1]['page']
+            anchors = {items[0]['id'], items[-1]['id']}
+            if first_page and last_page and first_page != last_page:
+                anchors.update(item['id'] for item in items if item['page'] in {first_page, last_page})
+            selected.update(anchors)
+            long_sources.append([item for item in items if item['id'] not in anchors])
+            # Adjacent blocks can contain the heading or a qualification to the matched paragraph.
+            for index, item in enumerate(items):
+                if item['kind'] in {'pdf', 'pdf_scanned'} and item['page']:
+                    nearby[item['id']] = [
+                        sibling['id'] for sibling in items[max(0, index - 1):index + 2]
+                        if sibling['page'] == item['page']
+                    ]
 
-    passages = {item['id']: f"{item['locator']}\n{item['text']}" for item in optional}
-    passages.update({item['id']: f"{item['locator']}\n{item['text']}" for group in long_sources for item in group})
+    groups = [group for group in [optional, *long_sources] if group]
+    passages = {item['id']: f"{item['locator']}\n{item['text']}" for group in groups for item in group}
     vectors = similarity_scores(queries, passages, state_dir)
-    keywords = {eid: _terms(text) for eid, text in passages.items()}
-    frequency = Counter(term for words in keywords.values() for term in words)
-    for index, query in enumerate(queries):
-        terms = _terms(query)
-        score = lambda eid: sum(1 / frequency[t] for t in terms & keywords[eid])
-        # Use both kinds of match for optional evidence. Direct references are
-        # already included and cannot be displaced by similarity ranking.
-        for group in [optional, *long_sources]:
-            ids = [item['id'] for item in group]
-            if not ids:
-                continue
-            lexical = max(ids, key=lambda eid: (score(eid), eid))
-            if score(lexical) > 0:
-                selected.add(lexical)
-            if vectors:
-                selected.add(max(ids, key=lambda eid: (vectors[index].get(eid, -1), eid)))
-    return [item for item in evidence if item['id'] in selected], MODEL_MODE if vectors else 'references and keywords'
-
-
-MODEL_MODE = 'references, keywords and local embeddings'
+    # Ranking adds to the evidence already included through direct links and document context.
+    for scores in vectors or []:
+        for group in groups:
+            best = max((item['id'] for item in group), key=lambda eid: (scores.get(eid, -1), eid))
+            selected.update(nearby.get(best, [best]))
+    mode = 'references and local embeddings' if vectors else 'references and document context'
+    return [item for item in evidence if item['id'] in selected], mode

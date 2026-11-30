@@ -6,10 +6,13 @@ import time
 from copy import deepcopy
 from .config import Settings
 from .models import ExtractionResult, MatterInput
-from .model_client import ModelError
+from .model_client import ModelError, assessment_allowance
 from .policy import reference_evidence
 from .skills.document_intelligence import extract_matter
-from .skills.matter_assessment import AssessmentInput, assess_matter, combine_assessments, plan_assessment_batches
+from .skills.attachment_sections import plan_attachment_scans, scan_attachment_section
+from .skills.matter_assessment import (AssessmentInput, AssessmentTooLarge, assess_matter,
+                                      combine_assessments, plan_assessment_batches)
+from .skills.retrieve_evidence import requires_full_attachment_review
 from .skills.sales_summary import SummaryInput, draft_sales_update
 from .workflow import ACTORS, next_step
 from .document_review import opened_versions
@@ -73,9 +76,47 @@ def assess_with_retries(settings, store, run, inputs, *, batch=None):
     return output
 
 
+def review_attachment_sections(settings, store, run, inputs, overflow):
+    if not requires_full_attachment_review(a.proposed_text for a in overflow.inputs.amendments):
+        raise overflow
+    pdf_ids = {doc.document_id for doc in inputs.matter.documents if doc.type in {'pdf', 'pdf_scanned'}}
+    if any(issue.blocking and issue.source_id in pdf_ids for issue in inputs.issues):
+        raise ModelError('A required attachment could not be read in full. Check the original and retry.',
+                         'review_required')
+    allowance = assessment_allowance(settings)
+    if allowance is None:
+        raise overflow
+    requests = plan_attachment_scans(settings, inputs, allowance)
+    if not requests:
+        raise overflow
+    findings = []
+    for number, request in enumerate(requests, start=1):
+        stage(store, run, 'assessing', f'Reviewing attachment sections ({number} of {len(requests)})')
+        scope = {'attachment': request.source_name, 'part': number, 'parts': len(requests)}
+        for attempt in range(1, MODEL_TASK_ATTEMPTS + 1):
+            try:
+                section_findings, trace = scan_attachment_section(settings, request)
+                break
+            except ModelError as error:
+                if not handle_model_attempt_error(store, run, 'attachment_review', attempt, error, batch=scope):
+                    raise
+        findings.extend(section_findings)
+        record = {**trace, **scope, 'task': 'attachment_review'}
+        run['model_runs'].append(record)
+        store.event(run, 'agent', 'model_completed', json.dumps({**record, 'attempt': attempt}))
+    return inputs.model_copy(update={
+        'reviewed_pdf_ids': {request.source_id for request in requests},
+        'attachment_findings': findings,
+    })
+
+
 def assess_in_batches(settings, store, run, inputs):
-    batches = plan_assessment_batches(settings, inputs)
-    if len(batches) == 1:
+    try:
+        batches = plan_assessment_batches(settings, inputs)
+    except AssessmentTooLarge as overflow:
+        inputs = review_attachment_sections(settings, store, run, inputs, overflow)
+        batches = plan_assessment_batches(settings, inputs)
+    if len(batches) == 1 and not batches[0].is_batch:
         return assess_with_retries(settings, store, run, batches[0])
     outputs = []
     for number, batch in enumerate(batches, 1):
@@ -138,6 +179,8 @@ def refresh_summary(settings, store, run):
 def extraction_signature(snapshot: dict) -> str:
     # Ordering and omitted optional defaults do not change the captured evidence.
     data = ExtractionResult.model_validate(snapshot).model_dump(mode='json')
+    for entry in data['evidence']:
+        entry.pop('section_heading', None)  # A heading label does not change the source text or its location.
     canonical = {key: sorted(items, key=lambda item: item['id']) for key, items in data.items()}
     return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
 

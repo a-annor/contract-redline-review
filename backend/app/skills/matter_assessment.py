@@ -13,6 +13,7 @@ from ..models import (Amendment, AssessmentOutput, ClauseAssessment, Evidence, F
 from ..policy import normalise, policy_catalog, validate_assessment
 
 from . import load_instructions
+from .attachment_sections import AttachmentFinding
 from .retrieve_evidence import amendment_groups, select_evidence
 
 
@@ -23,6 +24,18 @@ class AssessmentInput(BaseModel):
     evidence: list[Evidence]
     issues: list[ProcessingIssue] = Field(default_factory=list)
     is_batch: bool = False
+    reviewed_pdf_ids: set[str] = Field(default_factory=set)
+    attachment_findings: list[AttachmentFinding] = Field(default_factory=list)
+
+
+class AssessmentTooLarge(model_client.ModelError):
+    """One connected amendment group cannot fit in the configured request."""
+
+    def __init__(self, inputs: AssessmentInput):
+        self.inputs = inputs
+        clauses = ', '.join(dict.fromkeys(amendment.clause_ref for amendment in inputs.amendments))
+        super().__init__(f'The evidence needed for clause(s) {clauses} exceeds the model’s input allowance.',
+                         'needs_configuration')
 
 
 @dataclass
@@ -135,7 +148,12 @@ def _passage_payload(item: dict, matter: dict) -> dict:
 
 def _assessment_payload(settings, inputs, feedback=None):
     context = inputs.model_dump(mode='json')
-    evidence, retrieval_mode = select_evidence(context, settings.state_dir)
+    evidence, retrieval_mode = select_evidence(context, settings.state_dir, reviewed_pdf_ids=inputs.reviewed_pdf_ids)
+    if inputs.reviewed_pdf_ids:
+        cited = {eid for finding in inputs.attachment_findings for eid in finding.evidence_ids}
+        retained = {item['id'] for item in evidence} | cited
+        evidence = [item for item in context['evidence'] if item['id'] in retained]
+        retrieval_mode += ' with section review'
     catalog = policy_catalog(evidence)
     matter = inputs.matter.model_dump(mode='json', exclude={'redlines', 'cover_note', 'other_context'})
     passages = {item['id']: item for item in evidence}
@@ -158,6 +176,12 @@ def _assessment_payload(settings, inputs, feedback=None):
     }
     if inputs.is_batch:
         payload['assessment_scope'] = 'batch'
+    if inputs.reviewed_pdf_ids:
+        payload['attachment_findings'] = [
+            {'text': finding.text, 'policy_refs': finding.policy_refs,
+             'evidence_ids': [aliases[eid] for eid in finding.evidence_ids]}
+            for finding in inputs.attachment_findings
+        ]
     return context, evidence, retrieval_mode, {alias: ref for ref, alias in aliases.items()}, payload
 
 
@@ -193,11 +217,7 @@ def plan_assessment_batches(settings: Settings, inputs: AssessmentInput) -> list
         pending = set(group)
         single = batch(pending)
         if size(single) > allowance:
-            clauses = ', '.join(dict.fromkeys(amendment.clause_ref for amendment in single.amendments))
-            raise model_client.ModelError(
-                f'The evidence needed for clause(s) {clauses} exceeds the model’s input allowance.',
-                'needs_configuration',
-            )
+            raise AssessmentTooLarge(single)
     if pending:
         plan.append(batch(pending))
     return plan
@@ -237,7 +257,17 @@ def combine_assessments(inputs: AssessmentInput, outputs: list[AssessmentOutput]
         ) else [],
     )
     errors.extend(validate_assessment(combined, inputs.model_dump(mode='json')))
+    errors.extend(_attachment_coverage_errors(inputs, combined))
     return combined, list(dict.fromkeys(errors))
+
+
+def _attachment_coverage_errors(inputs: AssessmentInput, output: AssessmentOutput) -> list[str]:
+    cited = {citation.evidence_id for clause in output.clauses for citation in clause.citations}
+    cited.update(citation.evidence_id for citation in output.cover_note_citations)
+    missing = {eid for finding in inputs.attachment_findings for eid in finding.evidence_ids} - cited
+    if missing:
+        return ['Address the attachment findings and cite their supplied passages.']
+    return []
 
 
 def resolve_scoped_fallbacks(output: AssessmentOutput, context: dict, evidence: list[dict]):
@@ -255,6 +285,24 @@ def resolve_scoped_fallbacks(output: AssessmentOutput, context: dict, evidence: 
             assessment.fallback_id = rule
 
 
+def fit_validation_feedback(settings, payload, instructions, schema):
+    feedback = payload['validation_feedback']
+    allowance = model_client.assessment_allowance(settings) if feedback else None
+    if allowance is None:
+        return
+    count = model_client.assessment_input_tokens(settings, instructions=instructions, payload=payload, schema=schema)
+    if count <= allowance:
+        return
+    # Keep complete correction messages that fit the actual request.
+    payload['validation_feedback'] = []
+    for issue in feedback[:5]:
+        payload['validation_feedback'].append(issue)
+        if model_client.assessment_input_tokens(settings, instructions=instructions, payload=payload, schema=schema) > allowance:
+            payload['validation_feedback'].pop()
+    if not payload['validation_feedback']:
+        raise model_client.ModelError('There is no room for correction feedback in this request.', 'review_required')
+
+
 def assess_matter(settings: Settings, inputs: AssessmentInput, *,
                   feedback: list[str] | None = None) -> AssessmentAttempt:
     """Make one checked attempt; the caller controls retries and persistence."""
@@ -262,17 +310,28 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
     trace = None
     output = None
     try:
+        instructions = load_instructions('matter-assessment')
+        schema = AssessmentSelection.model_json_schema()
+        fit_validation_feedback(settings, payload, instructions, schema)
         body, trace = model_client.generate(
-            settings, instructions=load_instructions('matter-assessment'), payload=payload,
-            schema=AssessmentSelection.model_json_schema(), task='assessment')
+            settings, instructions=instructions, payload=payload, schema=schema, task='assessment')
         trace.update(retrieval_mode=retrieval_mode, evidence_passages=len(evidence),
                      available_passages=len(context['evidence']))
         selection = AssessmentSelection.model_validate(body)
+        for clause in selection.clauses:
+            # An ordinary acceptance by Commercial Counsel needs no escalation.
+            if (clause.recommendation == 'accept'
+                    and clause.classification in {'within_standard', 'within_fallback'}
+                    and clause.approval_roles == ['CC']):
+                clause.approval_roles = []
         output, errors = attach_source_text(selection, evidence, aliases)
         if inputs.matter.cover_note.strip() and not output.cover_note_findings:
             errors.append('Return the cover-note assessment as findings, with a citation on each finding.')
         resolve_scoped_fallbacks(output, context, evidence)
-        errors.extend(validate_assessment(output, {**context, 'evidence': evidence}))
+        errors.extend(validate_assessment(output, {**context, 'evidence': evidence},
+                                          source_evidence=context['evidence']))
+        if not inputs.is_batch:
+            errors.extend(_attachment_coverage_errors(inputs, output))
     except ValidationError as exc:
         errors = [f"Output schema: {error['loc']}: {error['type']}" for error in exc.errors()]
     except model_client.ModelError as exc:
