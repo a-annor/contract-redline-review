@@ -17,13 +17,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from .config import Settings
 from .demo_inputs import load_demo_matters
+from .demo_reviews import seed_demo_reviews
 from .models import (CreateRun, MatterInput, ReviewAction, EvidenceView, ReviewCompletion, ClauseUpdate, SummaryUpdate,
-                     IssueDisposition, EscalationDecision, EscalationSubmission, AssessmentOutput, ClauseAssessment, LifecycleUpdate)
+                     IssueDisposition, EscalationDecision, EscalationSubmission, LifecycleUpdate)
 from .store import Store
 from . import workflow
 from .pipeline import process_run, refresh_summary, summary_context
 from .model_client import ModelError
-from .policy import validate_assessment
 from .pdf_preview import PdfPageUnavailable, render_pdf_page
 from .skills.document_intelligence import resolve_run_source
 from .uploads import read_upload_form, save_uploads
@@ -34,7 +34,11 @@ from .document_review import record_document_open
 
 def create_app(settings: Settings | None = None):
     settings = settings or Settings()
-    store = Store(settings.state_dir / 'reviews.sqlite3')
+    database = settings.state_dir / 'reviews.sqlite3'
+    first_start = not database.exists()
+    store = Store(database)
+    if first_start:
+        seed_demo_reviews(store, settings.root / 'demo/reviews.json')
     uploads_root = settings.state_dir / 'uploads'
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='review')
 
