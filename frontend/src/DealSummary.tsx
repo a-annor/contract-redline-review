@@ -1,4 +1,5 @@
 import { InlineCitations } from "./ClauseEvidence";
+import type { ShowEvidence } from "./citations";
 import type { RunDetail } from "./types";
 import { ErrorBanner, Icon, Pill } from "./ui";
 
@@ -27,22 +28,35 @@ export function DealSummary({
   canAccept: boolean;
   onAccept?: () => void;
   onEditTextChange?: (text: string | null) => void;
-  showEvidence: (id: string) => void;
+  showEvidence: ShowEvidence;
 }) {
   const summary = run.summary;
   const aiDraft = summary.ai_draft ?? (!summary.edited ? summary : undefined);
   const editing =
     assessmentReady && editText !== null && Boolean(onEditTextChange);
   const showSavedCopy = summary.text.trim() && summary.text !== aiDraft?.text;
-  const draftContent = aiDraft?.text.trim() ? (
-    <p className="clause-text">
-      {aiDraft.text}
-      <InlineCitations
-        run={run}
-        citations={aiDraft.evidence_ids.map((evidence_id) => ({ evidence_id }))}
-        showEvidence={showEvidence}
-      />
-    </p>
+  const draftText =
+    aiDraft?.text.trim() ||
+    aiDraft?.findings?.map((finding) => finding.text).join(" ");
+  const draftCitations = aiDraft?.findings?.length
+    ? aiDraft.findings.flatMap((finding) => finding.citations)
+    : (aiDraft?.evidence_ids.map((evidence_id) => ({ evidence_id })) ?? []);
+  const draftContent = draftText ? (
+    <>
+      <p className="clause-text">{draftText}</p>
+      {draftCitations.length > 0 && (
+        <div className="deal-summary-copy">
+          <h3>Sources</h3>
+          <p className="clause-text">
+            <InlineCitations
+              run={run}
+              citations={draftCitations}
+              showEvidence={showEvidence}
+            />
+          </p>
+        </div>
+      )}
+    </>
   ) : null;
 
   return (

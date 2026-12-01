@@ -258,11 +258,16 @@ export interface RunDetail extends Run {
   summary: {
     text: string;
     evidence_ids: string[];
+    findings?: CitedFinding[];
     edited: boolean;
     stale: boolean;
     accepted?: boolean;
     accepted_next_step?: ReviewDecisionAction | null;
-    ai_draft?: { text: string; evidence_ids: string[] };
+    ai_draft?: {
+      text: string;
+      evidence_ids: string[];
+      findings?: CitedFinding[];
+    };
   };
   cover_note_assessment: string;
   cover_note_citations: Citation[];

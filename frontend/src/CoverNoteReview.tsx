@@ -1,4 +1,8 @@
-import { EvidenceDocuments, InlineCitations } from "./ClauseEvidence";
+import {
+  CitedParagraphs,
+  EvidenceDocuments,
+  InlineCitations,
+} from "./ClauseEvidence";
 import type { RunDetail } from "./types";
 
 export function CoverNoteReview({
@@ -60,16 +64,11 @@ export function CoverNoteReview({
           <div className="cover-note-section">
             <h3>{assessment ? "AI assessment" : "AI assessment draft"}</h3>
             {findings?.length ? (
-              findings.map((finding, index) => (
-                <p className="clause-text" key={index}>
-                  {finding.text}
-                  <InlineCitations
-                    run={run}
-                    citations={finding.citations}
-                    showEvidence={showEvidence}
-                  />
-                </p>
-              ))
+              <CitedParagraphs
+                run={run}
+                findings={findings}
+                showEvidence={showEvidence}
+              />
             ) : (
               <>
                 <p className="clause-text">{text}</p>

@@ -307,9 +307,15 @@ def create_app(settings: Settings | None = None):
         if 'ai_draft' not in summary and not summary['edited'] and summary['text'].strip():
             # Older reviews stored the generated draft as the current summary.
             summary['ai_draft'] = {'text': summary['text'], 'evidence_ids': summary['evidence_ids']}
+            if 'findings' in summary:
+                summary['ai_draft']['findings'] = summary['findings']
         changed = summary['text'] != text
         if changed or summary['stale']:
-            summary.update(text=text,evidence_ids=sorted(source_ids),edited=summary['edited'] or changed,stale=False)
+            summary.update(text=text,edited=summary['edited'] or changed,stale=False)
+        if changed:
+            # The AI's source selections do not establish support for counsel's new words.
+            summary['evidence_ids'] = []
+            summary.pop('findings', None)
         summary['accepted'] = True
 
     @app.put('/api/runs/{run_id}/summary')

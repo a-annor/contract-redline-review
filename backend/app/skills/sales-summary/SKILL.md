@@ -7,7 +7,7 @@ description: Drafts a cited Sales update from validated contract findings and cu
 
 ## Contract
 
-Call `draft_sales_update(settings, inputs)` with `SummaryInput`: validated findings, the calculated next step, current decisions, unresolved issues and permitted evidence references. Return a checked `SummaryOutput` and model usage. The caller preserves user edits and decides when to refresh. This skill cannot introduce legal findings or send messages.
+Call `draft_sales_update(settings, inputs)` with `SummaryInput`: validated findings, the calculated next step, current decisions, unresolved issues and source-labelled evidence. Return a checked `SummaryOutput` and model usage. The caller preserves user edits and decides when to refresh. This skill cannot introduce legal findings or send messages.
 
 ## Instructions
 
@@ -15,4 +15,10 @@ Draft a plain-English Sales update for counsel to edit. Use 3 to 5 sentences. Le
 
 Preserve the factual qualifications in the findings, including whether figures are estimates or actuals and which period they cover.
 
-Return exactly two JSON fields: "text" for the update as one string, and "evidence_ids" for a list of supporting IDs copied from allowed_evidence_ids. Keep those IDs out of the prose. Apply any validation_feedback supplied.
+## Citations and output
+
+Return a `findings` list of 3 to 5 items, each containing one sentence in `text` and its own `citations` list of objects containing only `evidence_id`. Select IDs from the supplied evidence. Python attaches the exact source wording; do not write quotations or source IDs into the sentence.
+
+Choose the smallest set of passages that supports that sentence. Cite the source for its factual claims and the applicable policy for its legal position or sign-off route. A reference used by another finding is not automatically relevant. Read the source name, location and text before selecting it. Keep qualifications such as estimates, conditional fallbacks, unverified approval and the scope of a previous concession.
+
+Do not add claims that the validated review or supplied sources do not establish. Keep separate material points in separate sentences so the links sit beside the explanation they support. Apply any supplied `validation_feedback`.

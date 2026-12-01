@@ -159,6 +159,7 @@ class AssessmentOutput(BaseModel):
 class SummaryOutput(BaseModel):
     text: str
     evidence_ids: list[str] = Field(default_factory=list)
+    findings: list[CitedFinding] = Field(default_factory=list)
 
 class CreateRun(BaseModel):
     title: str = Field(min_length=1, max_length=160)

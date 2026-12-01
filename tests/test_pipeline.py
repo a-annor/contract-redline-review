@@ -50,8 +50,10 @@ def trace(task):
 
 
 def summary():
-    return {'text':'Synthetic review is ready. Check its cited evidence. Confirm the proposed terms.',
-            'evidence_ids':['fixture-source']}
+    return {'findings': [
+        {'text': text, 'citations': [{'evidence_id': 'fixture-source'}]}
+        for text in ['Synthetic review is ready.', 'Check its cited evidence.', 'Confirm the proposed terms.']
+    ]}
 
 
 def test_missing_key_preserves_extraction_for_retry(review, monkeypatch):
@@ -358,14 +360,14 @@ def test_summary_correction_names_the_required_fields(review, monkeypatch):
             return valid, trace(task)
         feedback.append(payload.get('validation_feedback'))
         if len(feedback) == 1:
-            return {'summary': summary()['text']}, trace(task)
+            return {'summary': 'Unstructured summary.'}, trace(task)
         return summary(), trace(task)
 
     monkeypatch.setattr('backend.app.model_client.generate', respond)
     pipeline.process_run(settings, store, run_id)
     assert len(feedback) == 2 and feedback[0] is None
-    assert 'text as a string' in feedback[1] and 'evidence_ids as a list' in feedback[1]
-    assert store.get(run_id)['summary']['text'] == summary()['text']
+    assert 'findings' in feedback[1] and 'evidence_id' in feedback[1]
+    assert store.get(run_id)['summary']['text'] == ' '.join(f['text'] for f in summary()['findings'])
 
 
 @pytest.mark.parametrize(('http_status', 'retry_delay', 'expected_waits'), [
@@ -430,7 +432,7 @@ def test_summary_failure_retains_valid_review(review, monkeypatch, failure):
         if failure == 'schema':
             return {'text':None}, trace(task)
         result = summary()
-        result['evidence_ids'] = ['not-a-source']
+        result['findings'][0]['citations'] = [{'evidence_id': 'not-a-source'}]
         return result, trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
@@ -448,13 +450,14 @@ def test_sales_summary_cites_validated_sources_without_inventing_or_duplicating_
             return valid, trace(task)
         result = summary()
         if citation_case == 'empty':
-            result['evidence_ids'] = []
+            result['findings'][0]['citations'] = []
         elif citation_case == 'unused_source':
             current = store.get(run_id)
             used = {citation['evidence_id'] for citation in current['clauses'][0]['assessment']['citations']}
-            result['evidence_ids'] = [next(e['id'] for e in current['evidence'] if e['id'] not in used)]
+            result['findings'][0]['citations'] = [{'evidence_id': next(
+                e['id'] for e in current['evidence'] if e['id'] not in used)}]
         else:
-            result['evidence_ids'] *= 2
+            result['findings'][0]['citations'] *= 2
         return result, trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
@@ -465,3 +468,24 @@ def test_sales_summary_cites_validated_sources_without_inventing_or_duplicating_
         assert not run['summary']['stale']
     else:
         assert run['summary']['stale'] and run['summary_error']
+
+
+@pytest.mark.parametrize('keep_counsel_summary', [False, True])
+def test_summary_refresh_persists_cited_draft_and_preserves_counsel_wording(review, monkeypatch, keep_counsel_summary):
+    settings, store, run_id, _, _ = review
+    run = ready_run(store)
+    if keep_counsel_summary:
+        run['summary'].update(text='Counsel wording.', edited=True, accepted=True)
+    monkeypatch.setattr('backend.app.model_client.generate', lambda *a, **kw: (summary(), trace('summary')))
+    pipeline.refresh_summary(settings, store, run)
+    draft = run['summary']['ai_draft']
+    assert len(draft['findings']) == 3
+    source = next(entry for entry in run['evidence'] if entry['id'] == 'fixture-source')
+    assert all(finding['citations'] == [{'evidence_id': source['id'], 'quote': source['text']}]
+               for finding in draft['findings'])
+    if keep_counsel_summary:
+        assert run['summary']['text'] == 'Counsel wording.'
+        assert 'findings' not in run['summary']
+    else:
+        assert run['summary']['findings'] == draft['findings']
+        assert run['summary']['text'] == draft['text']
