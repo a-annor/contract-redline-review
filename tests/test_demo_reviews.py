@@ -41,6 +41,7 @@ def test_supplied_demo_opens_without_model_calls_or_local_cache(tmp_path, monkey
     monkeypatch.setattr('backend.app.model_client.generate', lambda *a, **kw: (_ for _ in ()).throw(
         AssertionError('Viewing a saved review must not call the model.')))
     settings = Settings(root=ROOT, state_dir=tmp_path)
+    recorded = {entry['run']['id']: entry['run'] for entry in json.loads((ROOT / 'demo/reviews.json').read_text())}
     app = create_app(settings)
     with TestClient(app) as client:
         runs = client.get('/api/runs').json()
@@ -50,7 +51,15 @@ def test_supplied_demo_opens_without_model_calls_or_local_cache(tmp_path, monkey
             assert response.status_code == 200
             run = response.json()
             assert run['status'] == 'ready' and run['clauses'] and run['summary']['text']
-            assert all(c['assessment'] == c['original_assessment'] for c in run['clauses'])
+            saved_clauses = {clause['amendment']['id']: clause for clause in recorded[run['id']]['clauses']}
+            for clause in run['clauses']:
+                saved = saved_clauses[clause['amendment']['id']]
+                assert clause['assessment'] == saved['assessment']
+                assert clause['original_assessment'] == saved['original_assessment']
+            proposals = {clause['amendment']['id']: clause['amendment']['proposed_text'] for clause in run['clauses']}
+            for packet in run['escalations']:
+                if not packet['stale'] and packet['version'] == run['version']:
+                    assert all(clause['terms'] == proposals[clause['amendment_id']] for clause in packet['clauses'])
             for document in run['documents']:
                 result = client.get(f'/api/runs/{run["id"]}/sources/{document["id"]}')
                 assert result.status_code == 200

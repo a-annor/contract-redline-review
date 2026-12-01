@@ -420,8 +420,9 @@ def submit_escalation(run, actor_id, comments=None):
             continue
         if assessment['hard_line'] or assessment['classification'] == 'non_negotiable':
             raise WorkflowError('Hard lines cannot be submitted for waiver.')
+        # Counter-language is an alternative for negotiation, not the merchant's exception.
         packet = {'amendment_id': clause['amendment']['id'], 'clause_ref': clause['amendment']['clause_ref'],
-            'terms': assessment['counter_language'] or clause['amendment']['proposed_text'],
+            'terms': clause['amendment']['proposed_text'],
             'roles': assessment['approval_roles'], 'rationale': assessment['rationale'],
             'citations': deepcopy(assessment['citations']), 'assessment': deepcopy(assessment),
             'source_versions': {e['source_id']: e['source_hash'] for e in run['evidence']}, 'decisions': {}}
@@ -456,6 +457,9 @@ def decide_escalation(run, submission_id, request):
     clause = next((c for c in submission['clauses'] if c['amendment_id'] == request.amendment_id), None)
     if not clause or identity['role'] not in clause['roles']:
         raise WorkflowError('This role is not authorised for the submitted terms.')
+    current_clause = find_clause(run, request.amendment_id)
+    if clause['terms'] != current_clause['amendment']['proposed_text']:
+        raise WorkflowError('The submitted terms differ from the current proposal. Ask Commercial Counsel to review and resubmit.')
     if identity['role'] in clause['decisions']:
         raise WorkflowError('This role already recorded a decision for these terms.')
     required = {c['evidence_id'] for c in clause['citations']}

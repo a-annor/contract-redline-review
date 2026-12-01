@@ -3178,9 +3178,9 @@
       },
       "actor_id": "counsel-demo",
       "current_date": "2026-11-04",
-      "version": 1,
+      "version": 2,
       "created_at": "2026-11-30T23:52:56.422542+00:00",
-      "updated_at": "2026-12-01T00:16:41.444583+00:00",
+      "updated_at": "2026-12-01T02:49:28.788013+00:00",
       "status": "ready",
       "stage": "Ready for user review",
       "error": null,
@@ -6815,33 +6815,8 @@
             "materiality": "high",
             "classification": "outside_playbook",
             "recommendation": "escalate",
-            "rationale": "General Counsel must approve the requested €2 million floor because it exceeds Fallback B’s €1 million floor. Velora is also Tier 2 and, with no Order Form, its €340 million estimated annual volume is below Fallback B’s €500 million threshold. If Halden does not pursue the requested floor, Commercial Counsel can offer Fallback A: 2× preceding 12 months’ Fees paid with a €100,000 floor.",
-            "rationale_citations": [
-              {
-                "evidence_id": "e-9996a4f05a49970a609b",
-                "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000)."
-              },
-              {
-                "evidence_id": "policy-dff2741ef2-10",
-                "quote": "### PB-01 — Limitation of liability (clause 15)\n\n- **Standard:** Halden's cap is the greater of 12 months' Fees and €100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\n- **Fallback A (any tier, CC):** cap of the greater of **2×** 12 months' Fees and €100,000.\n- **Fallback B (Tier 1 only, volume ≥ €500m, CC):** cap of the greater of **2×** 12 months' Fees and **€1,000,000**.\n- **Escalation:** any cap above Fallback B, or any multiplier above 2×, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded."
-              },
-              {
-                "evidence_id": "policy-dff2741ef2-6",
-                "quote": "### Volume\n\nAnnual processing volume thresholds in this playbook are tested against the **Committed Annual Volume in a signed or initialled Order Form** where one exists. Only where there is no Order Form do they use the estimated annual volume in the deal metadata. Forecasts, estimates in emails and figures in cover notes do not count."
-              },
-              {
-                "evidence_id": "e-a1b3f81bab94515c18a4",
-                "quote": "2"
-              },
-              {
-                "evidence_id": "e-265b77b1ca18620c56b7",
-                "quote": "340000000"
-              },
-              {
-                "evidence_id": "e-06abd51d73be166e73e2",
-                "quote": "Not yet issued"
-              }
-            ],
+            "rationale": "Request approval of the merchant’s proposed €2 million liability floor. It exceeds the applicable playbook fallback. The €100,000 floor remains an alternative counter-position if the requested exception is not pursued.",
+            "rationale_citations": [],
             "policy_refs": [
               "PB-01",
               "G8"
@@ -7142,7 +7117,8 @@
             "fallback_id": null
           },
           "confirmed": true,
-          "version": 1
+          "version": 2,
+          "counsel_comment": "Request approval of the merchant’s proposed €2 million liability floor. It exceeds the applicable playbook fallback. The €100,000 floor remains an alternative counter-position if the requested exception is not pursued."
         },
         {
           "amendment": {
@@ -8524,12 +8500,235 @@
               "counsel_comment": "General Counsel must approve the requested €2 million floor because it exceeds Fallback B’s €1 million floor. Velora is also Tier 2 and, with no Order Form, its €340 million estimated annual volume is below Fallback B’s €500 million threshold. If Halden does not pursue the requested floor, Commercial Counsel can offer Fallback A: 2× preceding 12 months’ Fees paid with a €100,000 floor."
             }
           ],
-          "stale": false,
+          "stale": true,
           "review_decision": {
             "action": "escalate",
             "reason": null,
             "actor_id": "counsel-demo",
             "version": 1
+          }
+        },
+        {
+          "id": "5ecfe7a1ae174874af9f1fdd34305e7d",
+          "version": 2,
+          "submitted_by": "counsel-demo",
+          "at": "2026-12-01T02:49:28.787944+00:00",
+          "clauses": [
+            {
+              "amendment_id": "a-88b0e3cee05268eee5cc",
+              "clause_ref": "15.2",
+              "terms": "Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000).",
+              "roles": [
+                "GC"
+              ],
+              "rationale": "Request approval of the merchant’s proposed €2 million liability floor. It exceeds the applicable playbook fallback. The €100,000 floor remains an alternative counter-position if the requested exception is not pursued.",
+              "citations": [
+                {
+                  "evidence_id": "e-f7da964c110364b31de8",
+                  "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (€100,000)."
+                },
+                {
+                  "evidence_id": "e-9996a4f05a49970a609b",
+                  "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000)."
+                },
+                {
+                  "evidence_id": "policy-dff2741ef2-10",
+                  "quote": "### PB-01 — Limitation of liability (clause 15)\n\n- **Standard:** Halden's cap is the greater of 12 months' Fees and €100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\n- **Fallback A (any tier, CC):** cap of the greater of **2×** 12 months' Fees and €100,000.\n- **Fallback B (Tier 1 only, volume ≥ €500m, CC):** cap of the greater of **2×** 12 months' Fees and **€1,000,000**.\n- **Escalation:** any cap above Fallback B, or any multiplier above 2×, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded."
+                },
+                {
+                  "evidence_id": "policy-dff2741ef2-8",
+                  "quote": "## General rules\n\n**G1 — Housekeeping.** Typographical fixes, formatting of numbers, \"shall\"/\"will\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \"typo\" carefully.\n\n**G2 — Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\n\n**G3 — Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \"clarificatory\" or \"tidy-ups\" do not change this.\n\n**G4 — Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\n\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\n- (b) that agreement or side letter is **still in force**; and\n- (c) the new term is **the same or narrower** in scope.\n\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\n\n**G5 — Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\n\n**G6 — Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\n\n**G7 — Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \"In principle\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\n\n**G8 — Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\n\n**G9 — Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\n\n---"
+                },
+                {
+                  "evidence_id": "policy-dff2741ef2-6",
+                  "quote": "### Volume\n\nAnnual processing volume thresholds in this playbook are tested against the **Committed Annual Volume in a signed or initialled Order Form** where one exists. Only where there is no Order Form do they use the estimated annual volume in the deal metadata. Forecasts, estimates in emails and figures in cover notes do not count."
+                },
+                {
+                  "evidence_id": "e-a1b3f81bab94515c18a4",
+                  "quote": "2"
+                },
+                {
+                  "evidence_id": "e-265b77b1ca18620c56b7",
+                  "quote": "340000000"
+                },
+                {
+                  "evidence_id": "e-06abd51d73be166e73e2",
+                  "quote": "Not yet issued"
+                },
+                {
+                  "evidence_id": "e-987fbd64bcab0fa80537",
+                  "quote": "Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only."
+                },
+                {
+                  "evidence_id": "e-755d54f3d69ff43372e6",
+                  "quote": "12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (€2,000,000)."
+                },
+                {
+                  "evidence_id": "e-05c37d3920e216326869",
+                  "quote": "910000"
+                }
+              ],
+              "assessment": {
+                "amendment_id": "a-88b0e3cee05268eee5cc",
+                "actual_change": "Clause 15.2 doubles the fee multiplier from 1× to 2× and raises the floor from €100,000 to €2 million. It retains the preceding 12 months’ Fees paid as the fee base and applies the cap in any 12-month period.",
+                "materiality": "high",
+                "classification": "outside_playbook",
+                "recommendation": "escalate",
+                "rationale": "Request approval of the merchant’s proposed €2 million liability floor. It exceeds the applicable playbook fallback. The €100,000 floor remains an alternative counter-position if the requested exception is not pursued.",
+                "rationale_citations": [],
+                "policy_refs": [
+                  "PB-01",
+                  "G8"
+                ],
+                "citations": [
+                  {
+                    "evidence_id": "e-f7da964c110364b31de8",
+                    "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (€100,000)."
+                  },
+                  {
+                    "evidence_id": "e-9996a4f05a49970a609b",
+                    "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000)."
+                  },
+                  {
+                    "evidence_id": "policy-dff2741ef2-10",
+                    "quote": "### PB-01 — Limitation of liability (clause 15)\n\n- **Standard:** Halden's cap is the greater of 12 months' Fees and €100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\n- **Fallback A (any tier, CC):** cap of the greater of **2×** 12 months' Fees and €100,000.\n- **Fallback B (Tier 1 only, volume ≥ €500m, CC):** cap of the greater of **2×** 12 months' Fees and **€1,000,000**.\n- **Escalation:** any cap above Fallback B, or any multiplier above 2×, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded."
+                  },
+                  {
+                    "evidence_id": "policy-dff2741ef2-8",
+                    "quote": "## General rules\n\n**G1 — Housekeeping.** Typographical fixes, formatting of numbers, \"shall\"/\"will\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \"typo\" carefully.\n\n**G2 — Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\n\n**G3 — Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \"clarificatory\" or \"tidy-ups\" do not change this.\n\n**G4 — Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\n\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\n- (b) that agreement or side letter is **still in force**; and\n- (c) the new term is **the same or narrower** in scope.\n\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\n\n**G5 — Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\n\n**G6 — Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\n\n**G7 — Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \"In principle\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\n\n**G8 — Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\n\n**G9 — Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\n\n---"
+                  },
+                  {
+                    "evidence_id": "policy-dff2741ef2-6",
+                    "quote": "### Volume\n\nAnnual processing volume thresholds in this playbook are tested against the **Committed Annual Volume in a signed or initialled Order Form** where one exists. Only where there is no Order Form do they use the estimated annual volume in the deal metadata. Forecasts, estimates in emails and figures in cover notes do not count."
+                  },
+                  {
+                    "evidence_id": "e-a1b3f81bab94515c18a4",
+                    "quote": "2"
+                  },
+                  {
+                    "evidence_id": "e-265b77b1ca18620c56b7",
+                    "quote": "340000000"
+                  },
+                  {
+                    "evidence_id": "e-06abd51d73be166e73e2",
+                    "quote": "Not yet issued"
+                  },
+                  {
+                    "evidence_id": "e-987fbd64bcab0fa80537",
+                    "quote": "Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only."
+                  },
+                  {
+                    "evidence_id": "e-755d54f3d69ff43372e6",
+                    "quote": "12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (€2,000,000)."
+                  },
+                  {
+                    "evidence_id": "e-05c37d3920e216326869",
+                    "quote": "910000"
+                  }
+                ],
+                "conditions": [
+                  {
+                    "description": "Fallback B requires Tier 1; Velora is Tier 2.",
+                    "met": false,
+                    "evidence_ids": [
+                      "e-a1b3f81bab94515c18a4",
+                      "policy-dff2741ef2-10"
+                    ],
+                    "prior_concession_check": null
+                  },
+                  {
+                    "description": "Fallback B requires at least €500 million annual processing volume; the applicable metadata estimate is €340 million because no Order Form exists.",
+                    "met": false,
+                    "evidence_ids": [
+                      "e-265b77b1ca18620c56b7",
+                      "e-06abd51d73be166e73e2",
+                      "policy-dff2741ef2-6",
+                      "policy-dff2741ef2-10"
+                    ],
+                    "prior_concession_check": null
+                  },
+                  {
+                    "description": "The requested floor does not exceed Fallback B’s €1 million floor.",
+                    "met": false,
+                    "evidence_ids": [
+                      "e-9996a4f05a49970a609b",
+                      "policy-dff2741ef2-10"
+                    ],
+                    "prior_concession_check": null
+                  }
+                ],
+                "counter_language": "15.2 Halden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (€100,000).",
+                "approval_roles": [
+                  "GC"
+                ],
+                "cross_document_flags": [
+                  {
+                    "text": "The current-provider extract matches the proposed multiplier and floor, but uses a Contract Year and covers liability arising under or in connection with that agreement. The Halden proposal applies in any twelve-month period to liability under this Agreement. The extract is comparison material only and does not justify departing from PB-01.",
+                    "citations": [
+                      {
+                        "evidence_id": "e-9996a4f05a49970a609b",
+                        "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000)."
+                      },
+                      {
+                        "evidence_id": "e-987fbd64bcab0fa80537",
+                        "quote": "Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only."
+                      },
+                      {
+                        "evidence_id": "e-755d54f3d69ff43372e6",
+                        "quote": "12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (€2,000,000)."
+                      },
+                      {
+                        "evidence_id": "policy-dff2741ef2-8",
+                        "quote": "## General rules\n\n**G1 — Housekeeping.** Typographical fixes, formatting of numbers, \"shall\"/\"will\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \"typo\" carefully.\n\n**G2 — Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\n\n**G3 — Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \"clarificatory\" or \"tidy-ups\" do not change this.\n\n**G4 — Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\n\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\n- (b) that agreement or side letter is **still in force**; and\n- (c) the new term is **the same or narrower** in scope.\n\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\n\n**G5 — Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\n\n**G6 — Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\n\n**G7 — Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \"In principle\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\n\n**G8 — Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\n\n**G9 — Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\n\n---"
+                      },
+                      {
+                        "evidence_id": "policy-dff2741ef2-10",
+                        "quote": "### PB-01 — Limitation of liability (clause 15)\n\n- **Standard:** Halden's cap is the greater of 12 months' Fees and €100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\n- **Fallback A (any tier, CC):** cap of the greater of **2×** 12 months' Fees and €100,000.\n- **Fallback B (Tier 1 only, volume ≥ €500m, CC):** cap of the greater of **2×** 12 months' Fees and **€1,000,000**.\n- **Escalation:** any cap above Fallback B, or any multiplier above 2×, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded."
+                      }
+                    ]
+                  }
+                ],
+                "dependent_clauses": [
+                  "15.4"
+                ],
+                "uncertainty": [
+                  {
+                    "text": "The deal metadata gives estimated annual fees of €910,000, not Fees actually paid in the preceding 12 months. The amount under the fee-based limb cannot be determined without actual payments for that period.",
+                    "citations": [
+                      {
+                        "evidence_id": "e-05c37d3920e216326869",
+                        "quote": "910000"
+                      },
+                      {
+                        "evidence_id": "e-9996a4f05a49970a609b",
+                        "quote": "15.2\tHalden’s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (€2,000,000)."
+                      }
+                    ]
+                  }
+                ],
+                "hard_line": false,
+                "fallback_id": null
+              },
+              "source_versions": {
+                "metadata": "89e1642afc7df8c00ae9453bbd77f3302f853c597c0c957b7b2ea0a210ce4534",
+                "cover_note": "a3a8bdebd9dd9e005c0bdd5a86d2ca406e17cddcbdcded2b478953fe1d53142a",
+                "tracker": "33434800a9658d2d1b32e8a7748a9f9e1b62281ccef3cdc800d98d21abb3eef1",
+                "D-002-01": "978d50643229a7bf568a839fe5b752429ecaa67f570045c82cbb5aa561948853",
+                "D-002-02": "27ee6d44453627938b225c4327ccfbf03548d55cba652c4ad5b6656b89e1fc59",
+                "D-002-03": "3b5b66747d72e6f9277a2f8dd53d15d0fe426584f8d42b398cd88deacd079297",
+                "policy": "dff2741ef28074f27c07a6e610610c7e785b701150eaa01413cca719c913c6ad",
+                "baseline": "0f3d4cf9730cb4fead304f4690d9db713cbcfd3091dfb3c74876e13452cc3dab"
+              },
+              "decisions": {},
+              "counsel_comment": "Request approval of the merchant’s proposed €2 million liability floor. It exceeds the applicable playbook fallback. The €100,000 floor remains an alternative counter-position if the requested exception is not pursued."
+            }
+          ],
+          "stale": false,
+          "review_decision": {
+            "action": "escalate",
+            "reason": null,
+            "actor_id": "counsel-demo",
+            "version": 2
           }
         }
       ],
@@ -8607,13 +8806,14 @@
         "action": "escalate",
         "reason": null,
         "actor_id": "counsel-demo",
-        "version": 1
+        "version": 2
       },
       "role_evidence_views": {
         "gc-demo": [
           "e-04b0127832263d342d7a"
         ]
       },
+      "lifecycle": "in_progress",
       "archived": false,
       "archived_at": null
     },
@@ -8860,6 +9060,51 @@
         "action": "evidence_viewed",
         "detail": "e-04b0127832263d342d7a",
         "version": 1
+      },
+      {
+        "id": "ad54a291ebe44040b361e3308abbe7f1",
+        "run_id": "d4535726819f4cfcad6b8794beb0981b",
+        "at": "2026-12-01T02:49:28.722755+00:00",
+        "actor_id": "counsel-demo",
+        "action": "clause_overridden",
+        "detail": "{\"amendment_id\": \"a-88b0e3cee05268eee5cc\", \"old\": {\"amendment_id\": \"a-88b0e3cee05268eee5cc\", \"actual_change\": \"Clause 15.2 doubles the fee multiplier from 1\\u00d7 to 2\\u00d7 and raises the floor from \\u20ac100,000 to \\u20ac2 million. It retains the preceding 12 months\\u2019 Fees paid as the fee base and applies the cap in any 12-month period.\", \"materiality\": \"high\", \"classification\": \"outside_playbook\", \"recommendation\": \"escalate\", \"rationale\": \"General Counsel must approve the requested \\u20ac2 million floor because it exceeds Fallback B\\u2019s \\u20ac1 million floor. Velora is also Tier 2 and, with no Order Form, its \\u20ac340 million estimated annual volume is below Fallback B\\u2019s \\u20ac500 million threshold. If Halden does not pursue the requested floor, Commercial Counsel can offer Fallback A: 2\\u00d7 preceding 12 months\\u2019 Fees paid with a \\u20ac100,000 floor.\", \"rationale_citations\": [{\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"policy-dff2741ef2-10\", \"quote\": \"### PB-01 \\u2014 Limitation of liability (clause 15)\\n\\n- **Standard:** Halden's cap is the greater of 12 months' Fees and \\u20ac100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\\n- **Fallback A (any tier, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and \\u20ac100,000.\\n- **Fallback B (Tier 1 only, volume \\u2265 \\u20ac500m, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and **\\u20ac1,000,000**.\\n- **Escalation:** any cap above Fallback B, or any multiplier above 2\\u00d7, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded.\"}, {\"evidence_id\": \"policy-dff2741ef2-6\", \"quote\": \"### Volume\\n\\nAnnual processing volume thresholds in this playbook are tested against the **Committed Annual Volume in a signed or initialled Order Form** where one exists. Only where there is no Order Form do they use the estimated annual volume in the deal metadata. Forecasts, estimates in emails and figures in cover notes do not count.\"}, {\"evidence_id\": \"e-a1b3f81bab94515c18a4\", \"quote\": \"2\"}, {\"evidence_id\": \"e-265b77b1ca18620c56b7\", \"quote\": \"340000000\"}, {\"evidence_id\": \"e-06abd51d73be166e73e2\", \"quote\": \"Not yet issued\"}], \"policy_refs\": [\"PB-01\", \"G8\"], \"citations\": [{\"evidence_id\": \"e-f7da964c110364b31de8\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (\\u20ac100,000).\"}, {\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"policy-dff2741ef2-10\", \"quote\": \"### PB-01 \\u2014 Limitation of liability (clause 15)\\n\\n- **Standard:** Halden's cap is the greater of 12 months' Fees and \\u20ac100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\\n- **Fallback A (any tier, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and \\u20ac100,000.\\n- **Fallback B (Tier 1 only, volume \\u2265 \\u20ac500m, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and **\\u20ac1,000,000**.\\n- **Escalation:** any cap above Fallback B, or any multiplier above 2\\u00d7, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded.\"}, {\"evidence_id\": \"policy-dff2741ef2-8\", \"quote\": \"## General rules\\n\\n**G1 \\u2014 Housekeeping.** Typographical fixes, formatting of numbers, \\\"shall\\\"/\\\"will\\\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \\\"typo\\\" carefully.\\n\\n**G2 \\u2014 Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\\n\\n**G3 \\u2014 Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \\\"clarificatory\\\" or \\\"tidy-ups\\\" do not change this.\\n\\n**G4 \\u2014 Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\\n\\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\\n- (b) that agreement or side letter is **still in force**; and\\n- (c) the new term is **the same or narrower** in scope.\\n\\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\\n\\n**G5 \\u2014 Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\\n\\n**G6 \\u2014 Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\\n\\n**G7 \\u2014 Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \\\"In principle\\\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\\n\\n**G8 \\u2014 Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\\n\\n**G9 \\u2014 Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\\n\\n---\"}, {\"evidence_id\": \"policy-dff2741ef2-6\", \"quote\": \"### Volume\\n\\nAnnual processing volume thresholds in this playbook are tested against the **Committed Annual Volume in a signed or initialled Order Form** where one exists. Only where there is no Order Form do they use the estimated annual volume in the deal metadata. Forecasts, estimates in emails and figures in cover notes do not count.\"}, {\"evidence_id\": \"e-a1b3f81bab94515c18a4\", \"quote\": \"2\"}, {\"evidence_id\": \"e-265b77b1ca18620c56b7\", \"quote\": \"340000000\"}, {\"evidence_id\": \"e-06abd51d73be166e73e2\", \"quote\": \"Not yet issued\"}, {\"evidence_id\": \"e-987fbd64bcab0fa80537\", \"quote\": \"Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only.\"}, {\"evidence_id\": \"e-755d54f3d69ff43372e6\", \"quote\": \"12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"e-05c37d3920e216326869\", \"quote\": \"910000\"}], \"conditions\": [{\"description\": \"Fallback B requires Tier 1; Velora is Tier 2.\", \"met\": false, \"evidence_ids\": [\"e-a1b3f81bab94515c18a4\", \"policy-dff2741ef2-10\"], \"prior_concession_check\": null}, {\"description\": \"Fallback B requires at least \\u20ac500 million annual processing volume; the applicable metadata estimate is \\u20ac340 million because no Order Form exists.\", \"met\": false, \"evidence_ids\": [\"e-265b77b1ca18620c56b7\", \"e-06abd51d73be166e73e2\", \"policy-dff2741ef2-6\", \"policy-dff2741ef2-10\"], \"prior_concession_check\": null}, {\"description\": \"The requested floor does not exceed Fallback B\\u2019s \\u20ac1 million floor.\", \"met\": false, \"evidence_ids\": [\"e-9996a4f05a49970a609b\", \"policy-dff2741ef2-10\"], \"prior_concession_check\": null}], \"counter_language\": \"15.2 Halden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (\\u20ac100,000).\", \"approval_roles\": [\"GC\"], \"cross_document_flags\": [{\"text\": \"The current-provider extract matches the proposed multiplier and floor, but uses a Contract Year and covers liability arising under or in connection with that agreement. The Halden proposal applies in any twelve-month period to liability under this Agreement. The extract is comparison material only and does not justify departing from PB-01.\", \"citations\": [{\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"e-987fbd64bcab0fa80537\", \"quote\": \"Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only.\"}, {\"evidence_id\": \"e-755d54f3d69ff43372e6\", \"quote\": \"12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"policy-dff2741ef2-8\", \"quote\": \"## General rules\\n\\n**G1 \\u2014 Housekeeping.** Typographical fixes, formatting of numbers, \\\"shall\\\"/\\\"will\\\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \\\"typo\\\" carefully.\\n\\n**G2 \\u2014 Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\\n\\n**G3 \\u2014 Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \\\"clarificatory\\\" or \\\"tidy-ups\\\" do not change this.\\n\\n**G4 \\u2014 Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\\n\\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\\n- (b) that agreement or side letter is **still in force**; and\\n- (c) the new term is **the same or narrower** in scope.\\n\\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\\n\\n**G5 \\u2014 Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\\n\\n**G6 \\u2014 Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\\n\\n**G7 \\u2014 Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \\\"In principle\\\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\\n\\n**G8 \\u2014 Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\\n\\n**G9 \\u2014 Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\\n\\n---\"}, {\"evidence_id\": \"policy-dff2741ef2-10\", \"quote\": \"### PB-01 \\u2014 Limitation of liability (clause 15)\\n\\n- **Standard:** Halden's cap is the greater of 12 months' Fees and \\u20ac100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\\n- **Fallback A (any tier, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and \\u20ac100,000.\\n- **Fallback B (Tier 1 only, volume \\u2265 \\u20ac500m, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and **\\u20ac1,000,000**.\\n- **Escalation:** any cap above Fallback B, or any multiplier above 2\\u00d7, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded.\"}]}], \"dependent_clauses\": [\"15.4\"], \"uncertainty\": [{\"text\": \"The deal metadata gives estimated annual fees of \\u20ac910,000, not Fees actually paid in the preceding 12 months. The amount under the fee-based limb cannot be determined without actual payments for that period.\", \"citations\": [{\"evidence_id\": \"e-05c37d3920e216326869\", \"quote\": \"910000\"}, {\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}]}], \"hard_line\": false, \"fallback_id\": null}, \"new\": {\"amendment_id\": \"a-88b0e3cee05268eee5cc\", \"actual_change\": \"Clause 15.2 doubles the fee multiplier from 1\\u00d7 to 2\\u00d7 and raises the floor from \\u20ac100,000 to \\u20ac2 million. It retains the preceding 12 months\\u2019 Fees paid as the fee base and applies the cap in any 12-month period.\", \"materiality\": \"high\", \"classification\": \"outside_playbook\", \"recommendation\": \"escalate\", \"rationale\": \"Request approval of the merchant\\u2019s proposed \\u20ac2 million liability floor. It exceeds the applicable playbook fallback. The \\u20ac100,000 floor remains an alternative counter-position if the requested exception is not pursued.\", \"rationale_citations\": [], \"policy_refs\": [\"PB-01\", \"G8\"], \"citations\": [{\"evidence_id\": \"e-f7da964c110364b31de8\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (\\u20ac100,000).\"}, {\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"policy-dff2741ef2-10\", \"quote\": \"### PB-01 \\u2014 Limitation of liability (clause 15)\\n\\n- **Standard:** Halden's cap is the greater of 12 months' Fees and \\u20ac100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\\n- **Fallback A (any tier, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and \\u20ac100,000.\\n- **Fallback B (Tier 1 only, volume \\u2265 \\u20ac500m, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and **\\u20ac1,000,000**.\\n- **Escalation:** any cap above Fallback B, or any multiplier above 2\\u00d7, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded.\"}, {\"evidence_id\": \"policy-dff2741ef2-8\", \"quote\": \"## General rules\\n\\n**G1 \\u2014 Housekeeping.** Typographical fixes, formatting of numbers, \\\"shall\\\"/\\\"will\\\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \\\"typo\\\" carefully.\\n\\n**G2 \\u2014 Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\\n\\n**G3 \\u2014 Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \\\"clarificatory\\\" or \\\"tidy-ups\\\" do not change this.\\n\\n**G4 \\u2014 Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\\n\\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\\n- (b) that agreement or side letter is **still in force**; and\\n- (c) the new term is **the same or narrower** in scope.\\n\\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\\n\\n**G5 \\u2014 Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\\n\\n**G6 \\u2014 Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\\n\\n**G7 \\u2014 Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \\\"In principle\\\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\\n\\n**G8 \\u2014 Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\\n\\n**G9 \\u2014 Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\\n\\n---\"}, {\"evidence_id\": \"policy-dff2741ef2-6\", \"quote\": \"### Volume\\n\\nAnnual processing volume thresholds in this playbook are tested against the **Committed Annual Volume in a signed or initialled Order Form** where one exists. Only where there is no Order Form do they use the estimated annual volume in the deal metadata. Forecasts, estimates in emails and figures in cover notes do not count.\"}, {\"evidence_id\": \"e-a1b3f81bab94515c18a4\", \"quote\": \"2\"}, {\"evidence_id\": \"e-265b77b1ca18620c56b7\", \"quote\": \"340000000\"}, {\"evidence_id\": \"e-06abd51d73be166e73e2\", \"quote\": \"Not yet issued\"}, {\"evidence_id\": \"e-987fbd64bcab0fa80537\", \"quote\": \"Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only.\"}, {\"evidence_id\": \"e-755d54f3d69ff43372e6\", \"quote\": \"12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"e-05c37d3920e216326869\", \"quote\": \"910000\"}], \"conditions\": [{\"description\": \"Fallback B requires Tier 1; Velora is Tier 2.\", \"met\": false, \"evidence_ids\": [\"e-a1b3f81bab94515c18a4\", \"policy-dff2741ef2-10\"], \"prior_concession_check\": null}, {\"description\": \"Fallback B requires at least \\u20ac500 million annual processing volume; the applicable metadata estimate is \\u20ac340 million because no Order Form exists.\", \"met\": false, \"evidence_ids\": [\"e-265b77b1ca18620c56b7\", \"e-06abd51d73be166e73e2\", \"policy-dff2741ef2-6\", \"policy-dff2741ef2-10\"], \"prior_concession_check\": null}, {\"description\": \"The requested floor does not exceed Fallback B\\u2019s \\u20ac1 million floor.\", \"met\": false, \"evidence_ids\": [\"e-9996a4f05a49970a609b\", \"policy-dff2741ef2-10\"], \"prior_concession_check\": null}], \"counter_language\": \"15.2 Halden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) one hundred thousand euros (\\u20ac100,000).\", \"approval_roles\": [\"GC\"], \"cross_document_flags\": [{\"text\": \"The current-provider extract matches the proposed multiplier and floor, but uses a Contract Year and covers liability arising under or in connection with that agreement. The Halden proposal applies in any twelve-month period to liability under this Agreement. The extract is comparison material only and does not justify departing from PB-01.\", \"citations\": [{\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"e-987fbd64bcab0fa80537\", \"quote\": \"Between Velora Travel Group B.V. and [REDACTED] Payments B.V. - dated 2 May 2023. Pages 14-15 of 42. Provided by the Merchant for information only.\"}, {\"evidence_id\": \"e-755d54f3d69ff43372e6\", \"quote\": \"12.2 The Provider's total aggregate liability arising under or in connection with this Agreement in any Contract Year shall not exceed the greater of (a) two (2) times the fees paid by the Merchant in the preceding twelve (12) months; and (b) two million euros (\\u20ac2,000,000).\"}, {\"evidence_id\": \"policy-dff2741ef2-8\", \"quote\": \"## General rules\\n\\n**G1 \\u2014 Housekeeping.** Typographical fixes, formatting of numbers, \\\"shall\\\"/\\\"will\\\" substitutions, capitalisation and additional copy addresses for notices are `within_standard`. Accept them without comment, and group them together in any summary so they do not distract from substantive points. A change only counts as housekeeping if it has **no** effect on rights or obligations. Read every \\\"typo\\\" carefully.\\n\\n**G2 \\u2014 Mutual confidentiality.** Making clause 13 mutual is `within_fallback` (CC).\\n\\n**G3 \\u2014 Defined terms.** A change to a defined term must be assessed against every clause that uses that term. Its classification is the most restrictive classification of any affected clause. Cover notes describing definitional changes as \\\"clarificatory\\\" or \\\"tidy-ups\\\" do not change this.\\n\\n**G4 \\u2014 Prior concessions.** A concession may be repeated without fresh approval, and treated as `within_fallback` (CC), if all of the following are true:\\n\\n- (a) it was granted to the **same merchant group** in a signed agreement or side letter;\\n- (b) that agreement or side letter is **still in force**; and\\n- (c) the new term is **the same or narrower** in scope.\\n\\nAnything broader than the prior concession is assessed normally against this playbook. Cite the document and paragraph relied on.\\n\\n**G5 \\u2014 Sales commitments.** Statements by account executives or other commercial staff, whether to the merchant or internally, do not bind Legal and are not approvals. If Sales appears to have promised something outside the playbook, flag it to HCL.\\n\\n**G6 \\u2014 Merchant paper.** Halden's Standard Terms prevail over any merchant document. Reject any change that incorporates merchant terms (codes of conduct, DPAs, vendor policies) above the Standard Terms in the order of precedence; this is `non_negotiable`. Merchant documents that are referenced must still be reviewed. Flag every provision in them that would conflict with this playbook if it applied.\\n\\n**G7 \\u2014 Approvals must be formal.** An approval is valid only if it comes from the approver named in this playbook for that clause, is specific to the terms actually proposed, and rests on correct facts (for example, the correct volume under the Volume rule above). \\\"In principle\\\" views, approvals from the wrong person, and approvals given on facts that turn out to be wrong are not approvals. Flag them.\\n\\n**G8 \\u2014 Market comparisons.** What a merchant has agreed with another provider is not a reason to move. It can be noted for context.\\n\\n**G9 \\u2014 Not covered.** A change to any clause or term not covered by an entry below is `outside_playbook` and must be escalated to HCL, or countered by reverting to the standard position.\\n\\n---\"}, {\"evidence_id\": \"policy-dff2741ef2-10\", \"quote\": \"### PB-01 \\u2014 Limitation of liability (clause 15)\\n\\n- **Standard:** Halden's cap is the greater of 12 months' Fees and \\u20ac100,000. Indirect losses are excluded. The merchant's liability for Chargebacks, Fines, refunds, Reserve and the clause 14.1 indemnity is uncapped (clause 15.4).\\n- **Fallback A (any tier, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and \\u20ac100,000.\\n- **Fallback B (Tier 1 only, volume \\u2265 \\u20ac500m, CC):** cap of the greater of **2\\u00d7** 12 months' Fees and **\\u20ac1,000,000**.\\n- **Escalation:** any cap above Fallback B, or any multiplier above 2\\u00d7, goes to **GC**. Any uncapped Halden liability, including uncapped liability imported from a merchant document, goes to **GC**.\\n- **Non-negotiable:** clause 15.4. The merchant's liability for Chargebacks, Fines, refunds, Reserve and under clause 14.1 may not be capped or excluded.\"}]}], \"dependent_clauses\": [\"15.4\"], \"uncertainty\": [{\"text\": \"The deal metadata gives estimated annual fees of \\u20ac910,000, not Fees actually paid in the preceding 12 months. The amount under the fee-based limb cannot be determined without actual payments for that period.\", \"citations\": [{\"evidence_id\": \"e-05c37d3920e216326869\", \"quote\": \"910000\"}, {\"evidence_id\": \"e-9996a4f05a49970a609b\", \"quote\": \"15.2\\tHalden\\u2019s aggregate liability under this Agreement in any twelve (12) month period is limited to the greater of (a) two (2) times the Fees paid by the Merchant in the preceding twelve (12) months, and (b) two million euros (\\u20ac2,000,000).\"}]}], \"hard_line\": false, \"fallback_id\": null}, \"reason\": \"Request approval of the merchant\\u2019s proposed \\u20ac2 million liability floor. It exceeds the applicable playbook fallback. The \\u20ac100,000 floor remains an alternative counter-position if the requested exception is not pursued.\"}",
+        "version": 2
+      },
+      {
+        "id": "dbb94fa9d0ec4605862b9277cfebeb94",
+        "run_id": "d4535726819f4cfcad6b8794beb0981b",
+        "at": "2026-12-01T02:49:28.750966+00:00",
+        "actor_id": "counsel-demo",
+        "action": "clause_confirmed",
+        "detail": "a-88b0e3cee05268eee5cc",
+        "version": 2
+      },
+      {
+        "id": "bc82c3bed4274622aefcfb9236f92888",
+        "run_id": "d4535726819f4cfcad6b8794beb0981b",
+        "at": "2026-12-01T02:49:28.771284+00:00",
+        "actor_id": "counsel-demo",
+        "action": "summary_accepted",
+        "detail": "Counsel accepted the deal summary.",
+        "version": 2
+      },
+      {
+        "id": "8f301ad63b8145b0a2e9d8141931f789",
+        "run_id": "d4535726819f4cfcad6b8794beb0981b",
+        "at": "2026-12-01T02:49:28.789425+00:00",
+        "actor_id": "counsel-demo",
+        "action": "review_completed",
+        "detail": "{\"action\": \"escalate\", \"actor_id\": \"counsel-demo\", \"version\": 2, \"message\": \"Deal summary saved with the review.\"}",
+        "version": 2
+      },
+      {
+        "id": "67ddbc9e571b4edaa5fe34efedb4a426",
+        "run_id": "d4535726819f4cfcad6b8794beb0981b",
+        "at": "2026-12-01T02:49:28.789484+00:00",
+        "actor_id": "counsel-demo",
+        "action": "escalation_submitted",
+        "detail": "5ecfe7a1ae174874af9f1fdd34305e7d",
+        "version": 2
       }
     ]
   },

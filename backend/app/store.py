@@ -2,6 +2,8 @@
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -33,10 +35,17 @@ class Store:
             db.execute('CREATE INDEX IF NOT EXISTS events_run ON events(run_id, at)')
             db.execute('CREATE TABLE IF NOT EXISTS run_visibility (run_id TEXT PRIMARY KEY, archived INTEGER NOT NULL, changed_at TEXT NOT NULL)')
 
-    def connect(self):
+    @contextmanager
+    def connect(self) -> Iterator[sqlite3.Connection]:
+        """Commit or roll back an operation, then release its connection."""
         db = sqlite3.connect(self.path, timeout=15)
         db.row_factory = sqlite3.Row
-        return db
+        try:
+            # SQLite's context manager handles transactions but does not close the connection.
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def create_run(self, title, matter, actor_id='counsel-demo', current_date='2026-11-04', *, run_id=None):
         record = {

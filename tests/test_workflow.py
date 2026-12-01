@@ -266,6 +266,34 @@ def test_wrong_role_and_self_approval_are_blocked(tmp_path):
             actor_id='security-demo',decision='approve',reason='Wrong role.'))
 
 
+def test_escalation_submits_merchant_terms_instead_of_suggested_fallback(tmp_path):
+    run = ready_run(Store(tmp_path / 'reviews.sqlite3'), action='escalate',
+                    classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    run['clauses'][0]['assessment']['counter_language'] = 'Alternative fallback wording.'
+    finish_review(run)
+
+    submission = submit_escalation(run, 'counsel-demo')
+
+    assert submission['clauses'][0]['terms'] == run['clauses'][0]['amendment']['proposed_text']
+    assert submission['clauses'][0]['assessment']['counter_language'] == 'Alternative fallback wording.'
+
+
+def test_reviewer_cannot_approve_a_packet_with_different_terms(tmp_path):
+    run = ready_run(Store(tmp_path / 'reviews.sqlite3'), action='escalate',
+                    classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    submission = submit_escalation(run, 'counsel-demo')
+    submission['clauses'][0]['terms'] = 'Different wording.'
+
+    with pytest.raises(WorkflowError, match='review and resubmit'):
+        decide_escalation(run, submission['id'], EscalationDecision(
+            amendment_id='new-amendment', actor_id='gc-demo', decision='approve',
+            reason='Approve the exception.',
+        ))
+
+    assert submission['clauses'][0]['decisions'] == {}
+
+
 @pytest.mark.parametrize('decision',['decline','return'])
 def test_declined_or_returned_terms_require_a_revised_position(tmp_path,decision):
     store = Store(tmp_path / 'reviews.sqlite3')
