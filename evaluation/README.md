@@ -1,46 +1,32 @@
-# Local evaluation
+# Review evaluation
 
-Run from the project root with the configured OpenAI key:
+Run from the project root. The report has three sheets: **Summary**, **Results** and **Findings**.
 
-```sh
-.venv/bin/python evaluation/run.py
-```
+The default run reads all eight entries in `matters.json`, their linked files in `data/`, `msa_standard.md` and `playbook.md`. It uses the application’s review engine with a separate database at `var/evaluation/review-runs.sqlite3`; it does not read the app’s saved runs from `var/reviews.sqlite3`. Each default run replaces its own database and local report. A new checkout can run it after normal setup with a configured OpenAI key and model access.
 
-This reviews the supplied matters, checks each draft and runs a separate source-support judgement. It uses the normal application skills and retry limits.
-
-The output is `var/evaluation/results.json`. Each invocation replaces the previous report. Application runs in `var/reviews.sqlite3` are unchanged; evaluation uses its own database and shares the extraction cache. The command makes additional OpenAI requests using the configured assessment model.
-
-The report contains:
-
-| Field | Use |
+| Command | What it does |
 | --- | --- |
-| `checks` | Amendment coverage, source-reference checks, policy validation and extraction gaps for each matter. |
-| `grounding` | Each evaluated explanation, its sources, the model's judgement and reason. |
-| `events` | Model usage and validation attempts, including corrections. |
-| `run` | The generated review and extracted evidence used for the checks. |
+| `.venv/bin/python evaluation/run.py` | Creates fresh AI reviews of the supplied matters, checks them and writes the report. Uses the configured OpenAI key. |
+| `.venv/bin/python evaluation/run.py --report-only --input evaluation/results/results.json` | Builds Excel from the saved reference report. No model calls. |
+| `.venv/bin/python evaluation/run.py --evaluator-only --input evaluation/results/results.json` | Repeats the source-support check on saved reviews. Uses the configured OpenAI key; does not regenerate the reviews. |
 
-Source-reference checks establish that an ID exists and its attached excerpt matches the stored extraction. They do not establish that the extraction is correct or that the cited text supports the explanation. The separate model judgement addresses source support, using each explanation's declared citations. It cannot establish that all important risks were found. The same model is used for review and judging, so shared mistakes remain possible. Legal accuracy remains **not independently assessed** until a qualified reviewer checks it.
+Outputs replace `var/evaluation/results.json` and `var/evaluation/evaluation.xlsx`. `--input` selects a saved JSON report; omit it to use the command's default report. Evaluation does not change reviews in the app, record counsel decisions or submit escalations.
 
-Each AI deal-summary sentence is checked against its own citations, just like a cover-note paragraph or supporting observation. Its attached source text is included in the code checks. The summary’s combined reference list is not counted again. Older saved summaries without sentence-level citations are judged as one item; their code check can only confirm that the source IDs exist. Edited counsel summaries are not substituted for the original AI draft.
+## Reading the report
 
-The JSON retains supported, unsupported and unclear judgements, their inputs and usage. A failed or unavailable evaluation has an `error` and no verdicts; it is not a pass. Timings use warm local caches and exclude initial installation and model downloads.
+| Check | Meaning |
+| --- | --- |
+| AI review prepared | An AI assessment and deal summary are available. Counsel has not necessarily completed their review. |
+| Changes found / reviewed | How many changes extraction found and how many received an assessment. |
+| Citation checks passed | Checks the citation fields in the saved AI output: the source passage exists and its attached text matches. Repeated citations count. |
+| Review checks passed | How many final reviews passed the app's checks for required fields, coverage, policy conditions and sign-off routes. |
+| Review time (seconds) | Time to prepare the review, including retries. Uses existing local caches and excludes the separate source-support check and initial setup. |
+| Source-support check completed | Whether the model returned a usable result for the explanations submitted. |
+| Supported / Unsupported / Unclear | The checker's judgement of whether the cited evidence supports each explanation. |
+| Explanations checked | Clause explanations, supporting observations, uncertainty notes, cover-note paragraphs and AI deal-summary sentences. |
 
-The evaluator also receives saved Word-change passages, supplied tracker entries, extraction warnings and the code's comparison notes for every matter. It verifies claims about tracker discrepancies against those inputs. The notes are observations to check, not expected verdicts. Other claims still need their own supporting citations.
+**Results** includes every checked explanation and a Result filter. **Findings** contains Unsupported or Unclear explanations, unavailable checks and incomplete reviews. Corrected attempts remain in the JSON retry history; they do not add duplicate findings. Each row shows the explanation, reason and source documents with their page or section.
 
-To rerun only the source-support check on saved reviews:
+The source-support checker receives the cited passages and relevant Word/tracker comparison context. It uses the configured assessment model. Each AI summary sentence is checked against its own sources; counsel edits do not replace the original AI draft in this evaluation.
 
-```sh
-.venv/bin/python evaluation/run.py --evaluator-only
-```
-
-This leaves extraction, assessments, deal summaries, original run timings and code-check results unchanged.
-
-The evaluator reads saved evidence and review outputs. It does not record counsel decisions, submit escalations or send messages.
-
-Local bookkeeping tests:
-
-```sh
-.venv/bin/python -m pytest evaluation/test_runner.py -q
-```
-
-Generated reports and databases stay in the git-ignored `var/` directory.
+A matching citation does not prove the extraction is correct or the explanation is supported. The model check can also miss mistakes, especially because it uses the same model as assessment. These results do not establish legal accuracy or that every important issue was found. Qualified counsel review is still needed for that.
