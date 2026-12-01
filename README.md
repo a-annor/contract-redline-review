@@ -64,7 +64,7 @@ A fresh review needs the configured OpenAI API key, API billing and access to th
 2. Upload that merchant’s tracked-changes DOCX under **Markup**. Add any related evidence under **Supporting documents**, then select **Start review**. The supplied files are in the data/ folder, named by matter and merchant.
 3. Follow progress in the run. When ready, inspect the assessments and citations, open the required documents, confirm each clause or record and confirm an override, then accept or edit the deal summary and save the review.
 
-Deal facts and the cover note come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
+Deal facts come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
 
 ### Model settings
 

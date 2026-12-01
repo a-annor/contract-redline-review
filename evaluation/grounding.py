@@ -29,7 +29,7 @@ borrow citations from another sentence. The validated clause positions are also 
 for summary workflow statements.
 For claims about markup/tracker differences, also use document_reconciliation. It supplies
 the actual Word-change passages, the supplied tracker entries and the extraction code's
-comparison notes. Verify those notes against the records; they are not expected answers.
+comparison notes. Verify those notes against the Word and tracker records.
 That context may support reconciliation facts in any item, including findings and cover
 notes. Do not require an unrelated email or chat message to prove a tracker omission.
 Do not infer an omission from counts alone, missing tracker links alone, or an incomplete

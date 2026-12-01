@@ -151,7 +151,8 @@ def create_app(settings: Settings | None = None):
             if markup is None:
                 matter.documents.extend(documents)
             else:
-                # A fresh markup uses the deal details and the files counsel supplied for this review.
+                # Registry wording and commentary describe the previous draft.
+                # A new markup keeps deal facts and uses only the newly supplied documents.
                 matter = matter.model_copy(update={
                     'documents': documents, 'redlines': [], 'cover_note': '', 'other_context': '',
                 })
