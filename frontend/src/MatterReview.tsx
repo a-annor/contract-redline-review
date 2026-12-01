@@ -575,17 +575,13 @@ export function MatterReview({
             <div className="timeline">
               {visibleEvents.map((event) => {
                 const processing = tab === "processing";
-                const {
-                  title,
-                  description,
-                  modelName,
-                  checks,
-                }: ProcessingEntry = processing
-                  ? processingEvent(event)
-                  : {
-                      title: humanize(event.action),
-                      description: eventDescription(event.detail, run),
-                    };
+                const { title, description, checks }: ProcessingEntry =
+                  processing
+                    ? processingEvent(event)
+                    : {
+                        title: humanize(event.action),
+                        description: eventDescription(event.detail, run),
+                      };
                 return (
                   <div className="event" key={event.id}>
                     <div className="event-marker">
@@ -603,7 +599,6 @@ export function MatterReview({
                     <div className="event-text">
                       <div className="event-heading">
                         <strong>{title}</strong>
-                        {modelName && <Pill>{modelName}</Pill>}
                       </div>
                       {!processing && (
                         <p>
@@ -742,7 +737,6 @@ export function MatterReview({
 type ProcessingEntry = {
   title: string;
   description: string;
-  modelName?: string;
   checks?: string[];
 };
 
@@ -774,12 +768,6 @@ function processingEvent(event: Event): ProcessingEntry {
     ? data.errors.filter((item): item is string => typeof item === "string")
     : [];
   const reason = typeof data.reason === "string" ? data.reason : detail;
-  const model = typeof data.model === "string" ? data.model.trim() : "";
-  const modelName = model.startsWith("gpt-6.2-sol")
-    ? "Large"
-    : model.startsWith("gpt-6.1-terra")
-      ? "Small"
-      : model;
 
   switch (event.action) {
     case "stage_started":
@@ -796,7 +784,6 @@ function processingEvent(event: Event): ProcessingEntry {
             ? "Attachment section reviewed"
             : "Review draft received",
         description: [group, attempt].filter(Boolean).join(" · "),
-        modelName,
       };
     case "validation_completed":
       return {
@@ -835,7 +822,7 @@ function processingEvent(event: Event): ProcessingEntry {
           .join(" · "),
       };
     case "summary_generated":
-      return { title: "Deal summary drafted", description: attempt, modelName };
+      return { title: "Deal summary drafted", description: attempt };
     case "summary_unavailable":
       return {
         title: "Deal summary unavailable",

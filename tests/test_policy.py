@@ -3,10 +3,20 @@ from pathlib import Path
 
 import pytest
 
-from backend.app.models import AssessmentOutput, Citation, ClauseAssessment, Fact
+from backend.app.models import AssessmentOutput, Citation, CitedFinding, ClauseAssessment, Fact
 from backend.app.policy import effective_volume, policy_catalog, reference_evidence, validate_assessment
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_finding_quotes_are_checked_even_without_a_clause_level_copy():
+    run, output = scenario()
+    output.clauses[0].cross_document_flags = [CitedFinding(
+        text='A supporting provision affects the recommendation.',
+        citations=[Citation(evidence_id='source-random', quote='Words absent from the document.')],
+    )]
+    assert any('Quote does not match source source-random' in error
+               for error in validate_assessment(output, run))
 
 
 def scenario(policy_ref='PB-01', fallback_id='PB-01-B', tier=1, volume=500_000_000):

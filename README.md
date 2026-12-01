@@ -45,7 +45,7 @@ Early Google AI Studio trials encountered tight token quotas and service overloa
 ## Run tests
 
 ```bash
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest tests evaluation -q
 node --test frontend/src/*.test.mjs
 npm --prefix frontend run build
 ```
@@ -70,5 +70,8 @@ Run the CLI with `--help` for options for an alternate playbook, baseline, asses
 - [Code map](docs/code-map.md) for the extraction, assessment, summary and review flows
 - [Workflow](docs/discovery/future-state.md) and [design decisions](docs/decisions.md)
 - [Dataset inventory](docs/discovery/data-inventory.md) and [design guidelines](DESIGN.md)
+- [Evaluation checks](evaluation/README.md) for coverage, citation records and model-judged source support
 
 Verity uses simulated identities. The app keeps uploads, model caches and SQLite run history under `var/`.
+
+If the AI assessment fails, documents and any available draft are saved. Completing a review without a usable AI assessment is not yet supported.

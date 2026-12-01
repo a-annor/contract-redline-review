@@ -127,6 +127,27 @@ def test_counsel_can_accept_deal_summary_before_clause_review_is_complete(api, e
     }
 
 
+def test_edited_summary_keeps_ai_sources_separate(api):
+    client, app, _ = api
+    run = seed(app)
+    summary = run['summary']
+    citation = run['clauses'][0]['assessment']['citations'][0]
+    findings = [{'text': summary['text'], 'citations': [citation]}]
+    summary['findings'] = findings
+    original = {'text': summary['text'], 'evidence_ids': summary['evidence_ids'], 'findings': findings}
+    app.state.store.save(run)
+
+    response = client.put(f'/api/runs/{run["id"]}/summary', json=request_body(
+        run, text='Counsel will obtain confirmation of the delivery date.'))
+
+    assert response.status_code == 200
+    saved = response.json()['summary']
+    assert saved['ai_draft'] == original
+    assert saved['edited'] and saved['accepted']
+    assert saved['evidence_ids'] == []
+    assert not saved.get('findings')
+
+
 def test_save_and_submit_freezes_review_and_routes_one_packet(api):
     client, app, _ = api
     run = seed(app, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
@@ -609,6 +630,13 @@ def test_upload_batch_with_invalid_file_keeps_no_originals(api, monkeypatch):
     assert not list((settings.state_dir / 'uploads').iterdir())
 
 
+def cited_summary(*sentences):
+    return {'findings': [
+        {'text': sentence, 'citations': [{'evidence_id': 'fixture-source'}]}
+        for sentence in sentences
+    ]}
+
+
 def test_summary_generation_preserves_views_recorded_during_model_call(api,monkeypatch):
     client,app,_=api
     run=seed(app)
@@ -616,8 +644,8 @@ def test_summary_generation_preserves_views_recorded_during_model_call(api,monke
         latest=app.state.store.get(run['id'])
         latest['viewed_evidence_ids'].append('view-recorded-during-generation')
         app.state.store.save(latest)
-        return {'text':'Current position remains unchanged. There are no new findings. Counsel should review the update.',
-                'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
+        return cited_summary('Current position remains unchanged.', 'There are no new findings.',
+                             'Counsel should review the update.'), {'model':'test-fixture','task':'summary'}
     monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 200
@@ -634,8 +662,8 @@ def test_summary_generation_cannot_overwrite_a_concurrent_decision_change(api,mo
         latest['clauses'][0]['assessment']['counter_language']='Original wording.'
         latest['summary']['stale']=True
         app.state.store.save(latest)
-        return {'text':'Old position is acceptable. No issues remain. Counsel can use this update.',
-                'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
+        return cited_summary('Old position is acceptable.', 'No issues remain.',
+                             'Counsel can use this update.'), {'model':'test-fixture','task':'summary'}
     monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 409
@@ -652,8 +680,8 @@ def test_summary_generation_cannot_overwrite_a_concurrent_user_summary_edit(api,
         latest=app.state.store.get(run['id'])
         latest['summary'].update(text='User edit must be preserved.',edited=True,stale=False)
         app.state.store.save(latest)
-        return {'text':'AI text for the old snapshot. No changes were considered. This must not replace a user edit.',
-                'evidence_ids':['fixture-source']},{'model':'test-fixture','task':'summary'}
+        return cited_summary('AI text for the old snapshot.', 'No changes were considered.',
+                             'This must not replace a user edit.'), {'model':'test-fixture','task':'summary'}
     monkeypatch.setattr('backend.app.model_client.generate',fake_generate)
     response=client.post(f'/api/runs/{run["id"]}/summary/refresh',json=request_body(run))
     assert response.status_code == 409
@@ -665,17 +693,18 @@ def test_summary_regeneration_keeps_counsel_copy_separate_from_ai_draft(api, mon
     run = seed(app)
     run['summary'].update(text='Counsel’s saved summary.', edited=True)
     app.state.store.save(run)
-    draft = {
-        'text': 'Counsel has reviewed the proposed terms. The terms are accepted. Confirm timing with the merchant.',
-        'evidence_ids': ['fixture-source'],
-    }
+    draft = cited_summary('Counsel has reviewed the proposed terms.', 'The terms are accepted.',
+                          'Confirm timing with the merchant.')
     monkeypatch.setattr('backend.app.model_client.generate', lambda *a, **kw: (draft, {'task': 'summary'}))
 
     response = client.post(f'/api/runs/{run["id"]}/summary/refresh', json=request_body(run))
 
     assert response.status_code == 200
     summary = app.state.store.get(run['id'])['summary']
-    assert summary == {**run['summary'], 'ai_draft': draft}
+    assert {key: value for key, value in summary.items() if key != 'ai_draft'} == run['summary']
+    assert summary['ai_draft']['text'] == ' '.join(finding['text'] for finding in draft['findings'])
+    assert summary['ai_draft']['evidence_ids'] == ['fixture-source']
+    assert len(summary['ai_draft']['findings']) == 3
 
 
 def test_retry_cannot_replace_an_edited_ready_summary(api, monkeypatch):
@@ -1061,7 +1090,7 @@ def test_recorded_signoff_reason_is_trimmed_at_the_api_boundary(api):
     assert response.json()['escalations'][0]['clauses'][0]['decisions']['GC']['reason'] == 'Approved these terms.'
 
 
-def test_manual_sales_update_recovers_missing_generated_citations_from_validated_review(api, monkeypatch):
+def test_manual_sales_update_recovers_without_inheriting_ai_citations(api, monkeypatch):
     client, app, _ = api
     run = seed(app)
     run['summary'].update(text='',evidence_ids=[],stale=True)
@@ -1073,8 +1102,8 @@ def test_manual_sales_update_recovers_missing_generated_citations_from_validated
         text='The reviewed terms are acceptable. No additional approvals are needed. Confirm the remaining review steps.'))
     assert response.status_code == 200
     result = response.json()
-    expected = {citation['evidence_id'] for citation in run['clauses'][0]['assessment']['citations']}
-    assert set(result['summary']['evidence_ids']) == expected
+    assert result['summary']['evidence_ids'] == []
+    assert 'findings' not in result['summary']
     assert result['summary']['edited'] and not result['summary']['stale']
     assert not result['viewed_evidence_ids'] and not result['model_runs']
     assert app.state.store.events(run['id'])[-1]['action'] == 'summary_edited'

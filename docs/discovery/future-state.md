@@ -180,10 +180,15 @@ The escalation matrix and clause-specific routes are in the [playbook](../../pla
 | Clause assessments | Original/proposed wording and revision view; actual effect, playbook classification, recommendation, conditions, rationale, counter-language and escalation roles. |
 | Cross-document findings | Relevant concessions, definition dependencies, conflicting terms, tracker discrepancies and Sales commitments, linked to affected assessments. |
 | Evidence viewer | Word citations download the original DOCX. The clause comparison stays in the review. PDFs open at the cited page, and images show the original. Policy and deal registry citations open the relevant section or field. |
-| Deal summary | Preserve the cited AI draft. Counsel can edit a copy that reflects reviewed decisions, blockers, pending sign-offs and next actions. |
+| Deal summary | Preserve the AI draft with a separate Sources section beneath its text, using the shared document and location labels. Store each sentence's supporting references for checks. Counsel can edit a copy that reflects reviewed decisions, blockers, pending sign-offs and next actions; its text does not inherit the AI draft's citations. |
 | Matter next step | `ready_to_sign`, `negotiate` or `escalate`, with justification and required roles, derived under the playbook. |
 | Escalation packet | Exact proposed terms, counsel’s reason, named roles, citations and submitted version. Pending and recorded decisions remain visible. |
 | Run history | User and automated events with actor, action, timestamp, reason where relevant and affected version. |
+
+Each cross-document finding carries its own citations, displayed beside the finding with the document name and page or section. Uncertainty identifies the missing information and cites available context where possible. Related-clause links resolve against the extracted agreement, including whole sections and schedules; missing sources remain explicit.
+Reasoning has its own source references. The full clause evidence list combines those with finding, condition, amendment and policy sources for review controls and the Evidence section.
+
+The cover-note assessment summarises all material claims in up to four short, cited paragraphs. Detailed clause reasoning and individual conflicts remain in the amendment assessments.
 
 Original sources remain accessible before review completion. The completion gate applies to escalation submission. Approval resolves the submitted exception. Counsel must resolve any remaining blockers before signing. External communication remains a user action.
 

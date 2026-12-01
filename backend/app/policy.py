@@ -149,7 +149,14 @@ def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence:
             errors.append(f'Fact {fact.name} requires source citations.')
     for clause in output.clauses:
         all_citations.extend(clause.citations)
+        all_citations.extend(clause.rationale_citations or [])
         prefix = clause.amendment_id
+        for finding in clause.cross_document_flags + clause.uncertainty:
+            if not isinstance(finding, str):
+                all_citations.extend(finding.citations)
+        for finding in clause.cross_document_flags:
+            if not isinstance(finding, str) and not finding.citations:
+                errors.append(f'{prefix}: cite at least one source for each cross-document finding.')
         if not clause.actual_change.strip():
             errors.append(f'{prefix}: explain the actual change.')
         if not clause.rationale.strip():

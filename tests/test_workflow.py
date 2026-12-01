@@ -83,6 +83,8 @@ def ready_run(store, *, action='accept', classification='within_standard', roles
         rationale='Synthetic fixture; not a legal assessment.', policy_refs=[policy_ref],
         citations=[Citation(evidence_id=source['id'], quote='Proposed wording.'),
                    Citation(evidence_id=selected['id'], quote=selected['text'].splitlines()[0])],
+        rationale_citations=[Citation(evidence_id=source['id'], quote='Proposed wording.'),
+                             Citation(evidence_id=selected['id'], quote=selected['text'].splitlines()[0])],
         approval_roles=roles or [], fallback_id=fallback_id, hard_line=hard_line).model_dump()
     run.update(status='ready', stage='Ready for review', evidence=policy+[source], amendments=[amendment],
                clauses=[{'amendment':amendment, 'assessment':assessment,
@@ -175,6 +177,8 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     assert old['recommendation'] == 'accept'
     assert new['recommendation'] == 'counter'
     assert new['counter_language'] is None
+    assert new['rationale_citations'] == []
+    assert original['rationale_citations']
     assert run['clauses'][0]['original_assessment'] == original
     assert run['clauses'][0]['counsel_comment'] == 'Use the standard wording.'
     assert not run['reviewed']

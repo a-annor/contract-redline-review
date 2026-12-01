@@ -181,7 +181,15 @@ def refresh_summary(settings, store, run):
     cited = {citation['evidence_id'] for clause in run['clauses'] for citation in clause['assessment']['citations']}
     cited.update(evidence_id for clause in run['clauses'] for condition in clause['assessment']['conditions']
                  for evidence_id in condition['evidence_ids'])
-    inputs = SummaryInput(**payload, allowed_evidence_ids=sorted(known & cited))
+    for clause in run['clauses']:
+        assessment = clause['assessment']
+        cited.update(citation['evidence_id'] for citation in assessment.get('rationale_citations') or [])
+        for finding in assessment.get('cross_document_flags', []) + assessment.get('uncertainty', []):
+            if isinstance(finding, dict):
+                cited.update(citation['evidence_id'] for citation in finding.get('citations', []))
+    allowed = known & cited
+    inputs = SummaryInput(**payload, allowed_evidence_ids=sorted(allowed),
+                          evidence=[entry for entry in run['evidence'] if entry['id'] in allowed])
     feedback = None
     for attempt in range(1, MODEL_TASK_ATTEMPTS + 1):
         try:
@@ -193,7 +201,7 @@ def refresh_summary(settings, store, run):
             if error.status != 'review_required' or feedback is not None or attempt == MODEL_TASK_ATTEMPTS:
                 raise
             feedback = str(error)
-    draft = {'text': summary.text, 'evidence_ids': list(dict.fromkeys(summary.evidence_ids))}
+    draft = summary.model_dump(mode='json')
     if not (run['summary'].get('edited') or run['summary'].get('accepted') or run['reviewed']):
         run['summary'] = {**draft, 'edited': False, 'stale': False}
     run['summary']['ai_draft'] = draft
