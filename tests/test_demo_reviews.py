@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.config import Settings
 from backend.app.main import create_app
+from backend.app.models import AssessmentOutput, MatterInput
 from backend.app.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +52,23 @@ def test_supplied_demo_opens_without_model_calls_or_local_cache(tmp_path, monkey
             assert response.status_code == 200
             run = response.json()
             assert run['status'] == 'ready' and run['clauses'] and run['summary']['text']
+            assert isinstance(run['document_progress']['opened'], int)
+            assert isinstance(run['document_progress']['total'], int)
+            assert isinstance(run['review_blockers'], list)
+            evidence = {entry['id']: entry for entry in run['evidence']}
+            AssessmentOutput.model_validate({
+                'clauses': [clause['assessment'] for clause in run['clauses']], 'facts': run['facts'],
+            })
+            for clause in run['clauses']:
+                assert isinstance(clause['inconclusive'], bool)
+                assert isinstance(clause['can_escalate_inconclusive'], bool)
+                assert set(clause['required_evidence_ids']) <= evidence.keys()
+            for citation in source_citations({
+                'clauses': run['clauses'], 'summary': run['summary'], 'facts': run['facts'],
+            }):
+                source = evidence[citation['evidence_id']]
+                quote = ' '.join(citation['quote'].split())
+                assert quote and quote in ' '.join(source['text'].split())
             saved_clauses = {clause['amendment']['id']: clause for clause in recorded[run['id']]['clauses']}
             for clause in run['clauses']:
                 saved = saved_clauses[clause['amendment']['id']]
@@ -65,3 +83,38 @@ def test_supplied_demo_opens_without_model_calls_or_local_cache(tmp_path, monkey
                 assert result.status_code == 200
         assert not (tmp_path / 'extraction-cache').exists()
         assert not (tmp_path / 'uploads').exists()
+
+
+def source_citations(value):
+    if isinstance(value, dict):
+        if 'evidence_id' in value and 'quote' in value:
+            yield value
+        for item in value.values():
+            yield from source_citations(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from source_citations(item)
+
+
+def test_recorded_examples_keep_cover_notes_without_obsolete_ai_outputs():
+    supplied = {matter['matter_id']: matter for matter in json.loads((ROOT / 'matters.json').read_text())}
+    records = json.loads((ROOT / 'demo/reviews.json').read_text())
+    obsolete = {'cover_note_assessment', 'cover_note_citations', 'cover_note_findings'}
+
+    def check_outputs(value):
+        if isinstance(value, dict):
+            assert not obsolete.intersection(value)
+            for item in value.values():
+                check_outputs(item)
+        elif isinstance(value, list):
+            for item in value:
+                check_outputs(item)
+
+    for record in records:
+        run = record['run']
+        matter = MatterInput.model_validate(run['matter'])
+        assert matter.cover_note == supplied[matter.matter_id]['cover_note']
+        note_sources = [entry for entry in run['evidence'] if entry['source_id'] == 'cover_note']
+        assert len(note_sources) == 1 and note_sources[0]['text'] == matter.cover_note
+        assert note_sources[0]['kind'] == 'context'
+        check_outputs(run)
