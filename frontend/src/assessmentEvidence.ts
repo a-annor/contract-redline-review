@@ -3,6 +3,30 @@ import type { Evidence } from "./types";
 /** Locate a clause in the run's agreement sources, including uncited sections. */
 export function relatedClausePassage(sources: Evidence[], clause: string) {
   const reference = clause.trim().replace(/^(?:clauses?|sections?)\s+/i, "");
+  const range = reference.match(
+    /^(\d+(?:\.\d+)*(?:\([a-z0-9]+\))?)\s*[-–—]\s*(\d+(?:\.\d+)*(?:\([a-z0-9]+\))?|\([a-z0-9]+\))$/i,
+  );
+  if (range) {
+    const section = range[1].match(/^\d+/)?.[0];
+    const endSection = range[2].startsWith("(")
+      ? section
+      : range[2].match(/^\d+/)?.[0];
+    if (section !== endSection) return undefined;
+    // A range links to its containing section; the stored locator remains the citation.
+    const source =
+      sources.find(
+        (item) =>
+          item.kind === "baseline" &&
+          item.locator.match(/^(\d+)\.\s/)?.[1] === section,
+      ) ??
+      sources.find(
+        (item) =>
+          item.kind === "docx" &&
+          !item.locator.endsWith(", original") &&
+          item.text.match(/^\s*(\d+)\.\s/)?.[1] === section,
+      );
+    return source ? { source, quote: source.text } : undefined;
+  }
   const word = sources.filter(
     (source) =>
       source.kind === "docx" &&

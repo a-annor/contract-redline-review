@@ -55,3 +55,29 @@ test("proposed tracked wording takes precedence and original-only wording is not
   assert.equal(relatedClausePassage(evidence.slice(1, 2), "4.1"), undefined);
   assert.equal(relatedClausePassage(evidence, "4.10"), undefined);
 });
+
+test("numeric and letter ranges link to a real containing section", () => {
+  const section = source(
+    "duties",
+    "8. Duties",
+    "## 8. Duties\n**8.1** Duties (a) through (d).\n**8.3** Additional duties.",
+  );
+  const evidence = [
+    source("different", "80. Other", "Other section."),
+    section,
+  ];
+  for (const reference of ["8.1–8.3", "8.1(a)–(d)", "clauses 8.1-8.3"]) {
+    const result = relatedClausePassage(evidence, reference);
+    assert.equal(result.source.id, "duties");
+    assert.equal(result.quote, section.text);
+    assert.equal(result.source.locator, "8. Duties");
+  }
+  assert.equal(relatedClausePassage(evidence, "8.1–9.1"), undefined);
+});
+
+test("range fallback can open an existing Word section heading", () => {
+  const heading = source("heading", "paragraph 12", "8. DUTIES", "docx");
+  const result = relatedClausePassage([heading], "8.1(a)–(d)");
+  assert.equal(result.source, heading);
+  assert.equal(result.quote, "8. DUTIES");
+});
