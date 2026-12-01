@@ -64,7 +64,7 @@ A fresh review needs the configured OpenAI API key, API billing and access to th
 2. Upload that merchant’s tracked-changes DOCX under **Markup**. Add any related evidence under **Supporting documents**, then select **Start review**. The supplied files are in the data/ folder, named by matter and merchant.
 3. Follow progress in the run. When ready, inspect the assessments and citations, open the required documents, confirm each clause or record and confirm an override, then accept or edit the deal summary and save the review.
 
-Deal facts come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
+Deal facts and the associated merchant cover note come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
 
 ### Model settings
 
@@ -107,4 +107,4 @@ This uses the configured API key and replaces `var/evaluation/results.json` and 
 
 Verity uses simulated identities.
 
-If the AI assessment fails, documents and any available draft are saved. Completing a review without a usable AI assessment is not yet supported.
+An inconclusive assessment keeps its evidence available. Counsel can record Counter, Escalate or Reject with a mandatory comment after opening the required documents. Escalation requires an identified playbook route. If the AI review stops after extraction, **Review manually** opens this same flow; any previous AI draft is retained.

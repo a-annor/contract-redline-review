@@ -1,5 +1,5 @@
 .stats.reviewer-decision-stats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 .reviewer-worklist .search input {
   width: 260px;

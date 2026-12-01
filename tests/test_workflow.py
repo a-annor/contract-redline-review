@@ -294,8 +294,7 @@ def test_reviewer_cannot_approve_a_packet_with_different_terms(tmp_path):
     assert submission['clauses'][0]['decisions'] == {}
 
 
-@pytest.mark.parametrize('decision',['decline','return'])
-def test_declined_or_returned_terms_require_a_revised_position(tmp_path,decision):
+def test_declined_terms_require_a_revised_position(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store,action='escalate',classification='outside_playbook',
                     roles=['GC'],policy_ref='PB-01')
@@ -303,11 +302,11 @@ def test_declined_or_returned_terms_require_a_revised_position(tmp_path,decision
     submission = submit_escalation(run,'counsel-demo')
     open_submission_evidence(run,'gc-demo')
     decide_escalation(run,submission['id'],EscalationDecision(amendment_id='new-amendment',
-        actor_id='gc-demo',decision=decision,reason='Change these terms before proceeding.'))
+        actor_id='gc-demo',decision='decline',reason='Change these terms before proceeding.'))
     assert next_step(run) == 'negotiate'
     assert gate(run)
     assert not run['reviewed']
-    assert detail(run, store)['matter_status'] == 'returned'
+    assert detail(run, store)['matter_status'] == 'in_progress'
 
 
 def test_changed_terms_cannot_use_old_escalation_signoff(tmp_path):
@@ -424,9 +423,10 @@ def returned_review(store, *, joint=False):
     decision_owner = 'cr-demo' if joint else 'gc-demo'
     open_submission_evidence(run, decision_owner)
     decide_escalation(run, submission['id'], EscalationDecision(
-        amendment_id='new-amendment', actor_id=decision_owner, decision='return',
+        amendment_id='new-amendment', actor_id=decision_owner, decision='decline',
         reason='Amend the proposed terms before another review.',
     ))
+    submission['clauses'][0]['decisions']['CR' if joint else 'GC']['decision'] = 'return'
     return run, submission
 
 
@@ -543,7 +543,7 @@ def test_accepted_escalation_stays_escalated_until_signature_is_recorded(tmp_pat
     assert detail(run, store)['matter_status'] == 'signed'
 
 
-def test_declined_escalation_returns_matter_and_keeps_negotiation_blocked(tmp_path):
+def test_declined_escalation_keeps_matter_in_progress_and_negotiation_blocked(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
     finish_review(run)
@@ -553,7 +553,7 @@ def test_declined_escalation_returns_matter_and_keeps_negotiation_blocked(tmp_pa
         amendment_id='new-amendment', actor_id='gc-demo', decision='decline', reason='Negotiate another position.',
     ))
     state = detail(run, store)
-    assert state['matter_status'] == 'returned'
+    assert state['matter_status'] == 'in_progress'
     assert state['next_step'] == 'negotiate' and state['blockers']
     assert not state['can_complete'] and not state['review_complete'] and not run['reviewed']
     override_clause(run, 'new-amendment', ClauseUpdate(
@@ -603,5 +603,11 @@ def test_joint_escalation_waits_for_every_decision_and_return_keeps_priority(tmp
     assert detail(run, store)['matter_status'] == 'returned'
     submission['clauses'][0]['decisions']['FIN']['decision'] = 'decline'
     state = detail(run, store)
-    assert state['matter_status'] == 'returned'
+    assert state['matter_status'] == 'in_progress'
     assert state['next_step'] == 'negotiate'
+
+
+def test_new_escalation_decisions_cannot_use_return():
+    with pytest.raises(ValueError):
+        EscalationDecision(amendment_id='new-amendment', actor_id='gc-demo',
+                           decision='return', reason='Revise these terms.')

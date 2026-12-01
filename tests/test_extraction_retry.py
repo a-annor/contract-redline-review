@@ -142,7 +142,7 @@ def test_reassessment_preserves_edited_summary_until_user_reconciles_it(tmp_path
     def generate(*args, task, **kwargs):
         calls.append(task)
         assert task == 'assessment', 'Edited summaries must not be silently regenerated'
-        return {'clauses': [run['clauses'][0]['assessment']], 'cover_note_assessment': 'No cover note supplied.'}, {'task': task}
+        return {'clauses': [run['clauses'][0]['assessment']]}, {'task': task}
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run['id'])
     recovered = store.get(run['id'])
@@ -188,8 +188,7 @@ def test_opening_source_during_model_request_survives_processing_saves(tmp_path,
     settings = settings_for(tmp_path)
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store)
-    valid = {'clauses': [deepcopy(run['clauses'][0]['assessment'])],
-             'cover_note_assessment': 'No merchant cover note supplied.'}
+    valid = {'clauses': [deepcopy(run['clauses'][0]['assessment'])]}
     run.update(status='queued', clauses=[])
     store.save(run)
     def generate(*args, task, **kwargs):

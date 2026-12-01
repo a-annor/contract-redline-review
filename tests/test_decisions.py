@@ -149,7 +149,8 @@ def test_return_and_refreeze_create_a_new_request_without_erasing_own_return_rec
     run, original = request_run(store)
     open_submission_evidence(run,'gc-demo')
     decide_escalation(run,original['id'],EscalationDecision(
-        amendment_id='new-amendment',actor_id='gc-demo',decision='return',reason='Revise these exact terms.'))
+        amendment_id='new-amendment',actor_id='gc-demo',decision='decline',reason='Revise these exact terms.'))
+    original['clauses'][0]['decisions']['GC']['decision'] = 'return'
     override_clause(run,'new-amendment',ClauseUpdate(
         expected_version=1,recommendation='escalate',approval_roles=['GC'],
         rationale='Revised position for another decision.',counter_language='Narrower proposed wording.'))

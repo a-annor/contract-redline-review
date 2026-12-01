@@ -119,11 +119,6 @@ def review_items(run: dict) -> list[dict]:
                               'section': f"Clause {clause['amendment']['clause_ref']} / {field}",
                               'text': text, 'declared_ids': [c['evidence_id'] for c in refs],
                               'context_ids': [], 'decision': None})
-    for index, finding in enumerate(run.get('cover_note_findings', []), 1):
-        items.append({'item_id': f'cover-{index}', 'section': 'Cover note',
-                      'text': finding['text'],
-                      'declared_ids': [c['evidence_id'] for c in finding['citations']],
-                      'context_ids': [], 'decision': None})
     draft = run['summary'].get('ai_draft', {})
     if draft.get('findings'):
         for index, finding in enumerate(draft['findings'], 1):

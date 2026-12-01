@@ -54,7 +54,7 @@ class Store:
             'created_at': now(), 'updated_at': now(), 'status': 'queued', 'stage': 'Queued',
             'error': None, 'amendments': [], 'evidence': [], 'documents': [], 'issues': [],
             'clauses': [], 'viewed_evidence_ids': [], 'summary': {'text': '', 'evidence_ids': [], 'edited': False, 'stale': False},
-            'cover_note_assessment': '', 'cover_note_citations': [], 'cover_note_findings': [], 'facts': [],
+            'facts': [],
             'escalations': [], 'reviewed': False, 'model_runs': [],
             'archived': False, 'archived_at': None,
         }

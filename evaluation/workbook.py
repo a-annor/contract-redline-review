@@ -160,7 +160,7 @@ def write_workbook(report: dict, path: Path) -> None:
         ('Review time (seconds)', 'Time for extraction, assessment, retries and summary. Excludes the separate evaluation check.'),
         ('Source-support check completed', 'The checker returned a result for every explanation submitted.'),
         ('Supported / Unsupported / Unclear', 'The AI checker’s verdict after comparing each explanation with its cited evidence.'),
-        ('Explanations checked', 'Clause reasoning, supporting observations, uncertainty notes, cover-note paragraphs and deal-summary sentences.'),
+        ('Explanations checked', 'Clause reasoning, supporting observations, uncertainty notes and deal-summary sentences.'),
     ]
     for label, explanation in guides:
         write_row(sheet, [label, explanation])

@@ -153,6 +153,11 @@ export interface Assessment {
   hard_line: boolean;
 }
 export interface Clause {
+  counsel_comment?: string;
+  inconclusive?: boolean;
+  can_escalate_inconclusive?: boolean;
+  previous_assessment?: Assessment | null;
+  previous_assessment_verified?: boolean;
   amendment: Amendment;
   assessment: Assessment;
   original_assessment: Assessment;
@@ -218,11 +223,8 @@ export interface Fact {
   value: string;
   citations: Citation[];
 }
-export interface CoverNoteFinding {
-  text: string;
-  citations: Citation[];
-}
 export interface RunDetail extends Run {
+  manual_review?: boolean;
   next_step_reason: string;
   ai_recommendation: {
     action: ReviewDecisionAction | null;
@@ -237,9 +239,6 @@ export interface RunDetail extends Run {
     version: number;
     output: {
       clauses: Assessment[];
-      cover_note_assessment: string;
-      cover_note_citations?: Citation[];
-      cover_note_findings?: CoverNoteFinding[];
     };
     errors: string[];
   };
@@ -269,9 +268,6 @@ export interface RunDetail extends Run {
       findings?: CitedFinding[];
     };
   };
-  cover_note_assessment: string;
-  cover_note_citations: Citation[];
-  cover_note_findings?: CoverNoteFinding[];
   escalations: Escalation[];
   events: Event[];
   blockers: string[];

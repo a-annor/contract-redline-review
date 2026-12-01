@@ -385,6 +385,17 @@ export function MatterReview({
               <Icon name="refresh" size={13} />
               Try again
             </button>
+            {isCounsel &&
+            run.amendments.length > 0 &&
+            run.evidence.some((item) => item.kind === "policy") ? (
+              <button
+                className="button primary"
+                disabled={busy}
+                onClick={() => act("/manual-review", "")}
+              >
+                Review manually
+              </button>
+            ) : null}
           </div>
         )}
       <div className="tabs" role="tablist" aria-label="Matter sections">
@@ -407,11 +418,7 @@ export function MatterReview({
         ))}
       </div>
       {tab === "review" && (
-        <CoverNoteReview
-          run={run}
-          documentCoveredEvidenceIds={documentCoverage}
-          showEvidence={showEvidence}
-        />
+        <CoverNoteReview run={run} showEvidence={showEvidence} />
       )}
       {run.issues.length > 0 && (
         <div className="panel panel-pad" style={{ marginBottom: 20 }}>
@@ -475,7 +482,11 @@ export function MatterReview({
                       {item.amendment.clause_title ||
                         item.assessment.actual_change.slice(0, 80)}
                     </div>
-                    <Pill value={item.assessment.recommendation} />
+                    <Pill value={item.assessment.recommendation}>
+                      {!item.assessment.recommendation
+                        ? "Inconclusive"
+                        : undefined}
+                    </Pill>
                   </button>
                 ))}
               </aside>
@@ -485,6 +496,15 @@ export function MatterReview({
                   run={run}
                   showEvidence={showEvidence}
                   override={() => setOverride(selected)}
+                  recordDecision={async (values) => {
+                    await mutate(
+                      `/clauses/${encodeURIComponent(selected.amendment.id)}`,
+                      values,
+                      "PATCH",
+                      false,
+                    );
+                    setNotice("Decision recorded.");
+                  }}
                   confirm={() =>
                     act(
                       `/clauses/${encodeURIComponent(selected.amendment.id)}/confirm`,

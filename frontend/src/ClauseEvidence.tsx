@@ -7,36 +7,9 @@ import {
   sourceName,
 } from "./citations";
 import type { ShowEvidence } from "./citations";
-import type {
-  Amendment,
-  Assessment,
-  CitedFinding,
-  Evidence,
-  RunDetail,
-} from "./types";
+import type { Amendment, Assessment, Evidence, RunDetail } from "./types";
 import { Icon } from "./ui";
 import "./citations.css";
-
-export function CitedParagraphs({
-  run,
-  findings,
-  showEvidence,
-}: {
-  run: RunDetail;
-  findings: CitedFinding[];
-  showEvidence: ShowEvidence;
-}) {
-  return findings.map((finding, index) => (
-    <p className="clause-text" key={index}>
-      {finding.text}
-      <InlineCitations
-        run={run}
-        citations={finding.citations}
-        showEvidence={showEvidence}
-      />
-    </p>
-  ));
-}
 
 export function InlineCitations({
   run,

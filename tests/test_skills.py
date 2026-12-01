@@ -34,8 +34,7 @@ def skill_inputs(tmp_path):
     })
     body = {
         'clauses': [deepcopy(run['clauses'][0]['assessment'])],
-        'cover_note_assessment': 'Synthetic control fixture, not a legal accuracy result.',
-    }
+        }
     return settings, inputs, body
 
 
@@ -81,7 +80,6 @@ def test_assessment_copies_exact_cited_passages_and_ignores_model_quotes(skill_i
     ref = {'evidence_id': 'fixture-source', 'quote': 'Unsupported model wording.'}
     body['clauses'][0]['citations'][0] = ref
     body['facts'] = [{'name': 'fixture fact', 'value': 'Test', 'citations': [{'evidence_id': 'fixture-source'}]}]
-    body['cover_note_citations'] = [{'evidence_id': 'fixture-source'}]
 
     def generate(*args, schema, **kwargs):
         assert set(schema['$defs']['PassageSelection']['properties']) == {'evidence_id'}
@@ -93,7 +91,6 @@ def test_assessment_copies_exact_cited_passages_and_ignores_model_quotes(skill_i
     source = next(e.text for e in inputs.evidence if e.id == 'fixture-source')
     assert result.output.clauses[0].citations[0].quote == source
     assert result.output.facts[0].citations[0].quote == source
-    assert result.output.cover_note_citations[0].quote == source
 
 
 def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch):
@@ -200,31 +197,16 @@ def test_g4_assessment_requires_all_three_cited_checks(skill_inputs, monkeypatch
     assert assess_matter(settings, inputs).errors == []
 
 
-def test_cover_note_findings_keep_their_own_source_links(skill_inputs, monkeypatch):
+def test_assessment_requests_only_clause_reviews_and_facts(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
-    sources = [item['evidence_id'] for item in body['clauses'][0]['citations'][:2]]
-    body.pop('cover_note_assessment')
-
-    def generate(*args, payload, **kwargs):
-        passages = {(item['source_id'], item['locator']): item['id'] for item in payload['evidence']}
-        aliases = {item.id: passages[item.source_id, item.locator] for item in inputs.evidence
-                   if item.id in sources}
-        body['cover_note_findings'] = [
-            {'text': f'Finding {index}', 'citations': [{'evidence_id': aliases[source]}]}
-            for index, source in enumerate(sources, 1)
-        ]
+    def generate(*args, schema, instructions, **kwargs):
+        assert set(schema['properties']) == {'clauses', 'facts'}
+        assert 'cover_note_findings' not in instructions
         return body, {}
-
     monkeypatch.setattr(model_client, 'generate', generate)
     result = assess_matter(settings, inputs)
     assert result.errors == []
-    assert result.output.cover_note_assessment == 'Finding 1\n\nFinding 2'
-    assert [[citation.evidence_id for citation in finding.citations]
-            for finding in result.output.cover_note_findings] == [[source] for source in sources]
-    assert {citation.evidence_id for citation in result.output.cover_note_citations} == set(sources)
-    assert result.output.cover_note_findings[0].citations[0].quote == next(
-        item.text for item in inputs.evidence if item.id == sources[0]
-    )
+    assert set(result.output.model_dump()) == {'clauses', 'facts'}
 
 
 def test_assessment_schema_failure_is_reviewable(skill_inputs, monkeypatch):

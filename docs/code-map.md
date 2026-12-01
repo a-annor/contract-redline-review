@@ -44,7 +44,8 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | Open PDF citations on the original page and highlight cited text | `main.py`, `pdf_preview.py` | `EvidenceViewer.tsx`, `PdfPagePreview.tsx`, `citations.ts` |
 | Retrieve related clauses and evidence | `skills/retrieve_evidence.py`, `embeddings.py` | |
 | Check a required PDF in sections when the assessment request is too large | `skills/attachment_sections.py`, `pipeline.py` | Processing tab in `MatterReview.tsx` |
-| Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx`, `CoverNoteReview.tsx` |
+| Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx` |
+| Record a decision on an inconclusive assessment | `manual_review.py`, `workflow.py` | `InconclusiveDecision.tsx`, `ClauseDetail.tsx` |
 | Confirm findings or record overrides | `workflow.py`, `document_review.py` | `MatterReview.tsx`, `ReviewDialogs.tsx` |
 | Submit exceptions and record decisions | `workflow.py`, `decisions.py` | `Escalations.tsx`, `ReviewerWorklist.tsx`, `groupEscalations.ts` |
 | Draft, edit or accept the deal summary; store per-sentence citations and show its sources together | `skills/sales_summary.py`, `pipeline.py`, `main.py` | `DealSummary.tsx`, `ClauseEvidence.tsx`, `OverallAssessment.tsx` |

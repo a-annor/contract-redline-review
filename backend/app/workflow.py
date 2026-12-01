@@ -73,7 +73,10 @@ def find_clause(run, amendment_id):
     return found
 
 
-def required_evidence(clause):
+def required_evidence(clause, run=None):
+    if run and run.get('manual_review'):
+        # With no usable AI selection, counsel reviews the supplied pack once.
+        return sorted(entry['id'] for entry in run['evidence'])
     assessment = clause['assessment']
     ids = set(clause['amendment']['evidence_ids'])
     ids.update(c['evidence_id'] for c in assessment['citations'])
@@ -83,10 +86,6 @@ def required_evidence(clause):
             ids.update(c['evidence_id'] for c in finding['citations'])
     ids.update(i for c in assessment['conditions'] for i in c['evidence_ids'])
     return sorted(ids)
-
-
-def cover_note_evidence(run):
-    return {citation['evidence_id'] for citation in run.get('cover_note_citations', [])}
 
 
 def current_escalations(run):
@@ -202,6 +201,8 @@ def next_step_reason(run):
 
 
 def ai_recommendation(run):
+    if run.get('manual_review'):
+        return None
     if run['status'] != 'ready' or not run['clauses'] or any(
             not clause.get('original_assessment') for clause in run['clauses']):
         return None
@@ -221,17 +222,15 @@ def review_blockers(run):
     for clause in run['clauses']:
         if not clause['confirmed']:
             blockers.append(f"Clause {clause['amendment']['clause_ref']} is not confirmed.")
-        if set(required_evidence(clause)) - covered:
+        if set(required_evidence(clause, run)) - covered:
             blockers.append(f"Clause {clause['amendment']['clause_ref']} has documents to open.")
-    if not run['reviewed'] and cover_note_evidence(run) - covered:
-        blockers.append('Open the documents cited in the cover note.')
     for issue in run['issues']:
         if issue['blocking'] and not (issue.get('disposition') and issue.get('owner')):
             blockers.append('Record a disposition and owner for each unavailable material source.')
     for submission in current_escalations(run):
         for clause in submission['clauses']:
             if any(d['decision'] in RETURN_DECISIONS for d in clause['decisions'].values()):
-                blockers.append('See the reviewer’s comment on the returned terms in Escalations.')
+                blockers.append('Review the escalation comment and revise the terms before completing review.')
     return list(dict.fromkeys(blockers))
 
 
@@ -263,6 +262,14 @@ def _conditional_approval_roles(assessment, escalation_routes):
     return _cited_escalation_roles(assessment, escalation_routes)
 
 
+def inconclusive_escalation_roles(assessment, policy):
+    if assessment['hard_line'] or assessment['classification'] == 'non_negotiable':
+        return []
+    fallback = policy['fallbacks'].get(assessment.get('fallback_id'), {})
+    return ([role for role in fallback.get('roles', []) if role != 'CC']
+            or _cited_escalation_roles(assessment, policy['escalation_routes']))
+
+
 def detail(run, store):
     result = deepcopy({key: value for key, value in run.items() if key != 'assessment_progress'})
     clauses = result['clauses']
@@ -270,17 +277,14 @@ def detail(run, store):
     policy = policy_catalog(run['evidence'])
     all_required = set()
     for clause in clauses:
-        clause['required_evidence_ids'] = required_evidence(clause)
+        clause['inconclusive'] = is_inconclusive(clause)
+        clause['can_escalate_inconclusive'] = bool(inconclusive_escalation_roles(clause['assessment'], policy))
+        clause['required_evidence_ids'] = required_evidence(clause, run)
         clause['required_document_keys'] = required_document_keys(run['evidence'], clause['required_evidence_ids'])
         all_required.update(clause['required_evidence_ids'])
         clause['effective_action'] = effective_action(run, clause)
         clause['conditional_approval_roles'] = _conditional_approval_roles(
             clause['assessment'], policy['escalation_routes'])
-    cover_evidence = cover_note_evidence(run)
-    if run['reviewed']:
-        # Preserve completion recorded before cover-note sources were checked separately.
-        cover_evidence.intersection_update(coverage['document_covered_evidence_ids'])
-    all_required.update(cover_evidence)
     outstanding_reviews = review_blockers(run)
     blockers = outstanding_reviews + summary_blockers(run)
     required_docs = set(required_document_keys(run['evidence'], list(all_required)))
@@ -294,7 +298,7 @@ def detail(run, store):
     escalated = any(role not in clause['decisions'] for submission in submissions
                    for clause in submission['clauses'] for role in clause['roles'])
     returned = any(
-        current_decisions(run, clause['amendment']['id']).get(role, {}).get('decision') in RETURN_DECISIONS
+        current_decisions(run, clause['amendment']['id']).get(role, {}).get('decision') == 'return'
         for clause in clauses if clause['assessment']['recommendation'] == 'escalate'
         for role in clause['assessment']['approval_roles']
     )
@@ -309,6 +313,10 @@ def detail(run, store):
         matter_status = 'failed'
     elif run['status'] == 'ready' and returned:
         matter_status = 'returned'
+    elif run['status'] == 'ready' and any(
+            decision.get('decision') == 'decline'
+            for clause in clauses for decision in current_decisions(run, clause['amendment']['id']).values()):
+        matter_status = 'in_progress'
     elif run['status'] == 'ready' and submissions:
         matter_status = 'escalated'
     elif (run['status'] == 'ready' and clauses and not run['reviewed']
@@ -343,12 +351,20 @@ def detail(run, store):
 
 def confirm_clause(run, amendment_id):
     clause = find_clause(run, amendment_id)
-    missing = set(required_evidence(clause)) - set(document_coverage(run, ACTORS)['document_covered_evidence_ids'])
+    missing = set(required_evidence(clause, run)) - set(document_coverage(run, ACTORS)['document_covered_evidence_ids'])
     if missing:
         raise WorkflowError('Open all required documents for this clause before confirming it.')
     if run['status'] != 'ready':
         raise WorkflowError('A valid assessment is required.')
+    if is_inconclusive(clause) and not clause.get('counsel_comment'):
+        raise WorkflowError('Record your decision and comment before confirming this clause.')
     clause['confirmed'] = True
+
+
+def is_inconclusive(clause):
+    original = clause.get('original_assessment') or clause['assessment']
+    return (original['classification'] is None or original['recommendation'] is None
+            or bool(original.get('uncertainty')))
 
 
 def override_clause(run, amendment_id, update):
@@ -356,6 +372,13 @@ def override_clause(run, amendment_id, update):
     clause = find_clause(run, amendment_id)
     old = deepcopy(clause['assessment'])
     new = clause['assessment']
+    inconclusive = is_inconclusive(clause)
+    if inconclusive:
+        if update.recommendation == 'accept':
+            raise WorkflowError('An inconclusive assessment cannot be accepted. Choose counter, escalate or reject.')
+        missing = set(required_evidence(clause, run)) - set(document_coverage(run, ACTORS)['document_covered_evidence_ids'])
+        if missing:
+            raise WorkflowError('Open the required documents before recording your decision.')
     if (new['hard_line'] or new['classification'] == 'non_negotiable') and update.recommendation in {'accept', 'escalate'}:
         raise WorkflowError('A non-negotiable term cannot be accepted or escalated for waiver.')
     if update.recommendation == 'accept':
@@ -369,32 +392,32 @@ def override_clause(run, amendment_id, update):
         policy = policy_catalog(run['evidence'])
         fallback = policy['fallbacks'].get(old.get('fallback_id'), {})
         specialist_roles = [role for role in fallback.get('roles', []) if role != 'CC']
-        roles = roles or old['approval_roles'] or specialist_roles or _cited_escalation_roles(old, policy['escalation_routes'])
+        roles = (inconclusive_escalation_roles(old, policy) if inconclusive else
+                 roles or old['approval_roles'] or specialist_roles or _cited_escalation_roles(old, policy['escalation_routes']))
         if not roles or any(role not in policy['roles'] or role == 'CC' for role in roles):
             raise WorkflowError('The cited playbook rules do not identify the sign-off route for these terms.')
         if old['recommendation'] == 'escalate' and 'counter_language' not in update.model_fields_set:
             wording = old['counter_language']
     candidate = {**new, 'recommendation': update.recommendation, 'rationale': update.rationale.strip(),
                  'rationale_citations': [], 'counter_language': wording, 'approval_roles': roles}
-    # Overrides share the same source/authority checks as model proposals.
-    from .models import AssessmentOutput
-    from .policy import validate_assessment
-    output = AssessmentOutput.model_validate({
-        'clauses': [candidate if c is clause else c['assessment'] for c in run['clauses']],
-        'facts': run.get('facts', []), 'cover_note_assessment': run.get('cover_note_assessment', ''),
-        'cover_note_citations': run.get('cover_note_citations', []),
-        'cover_note_findings': run.get('cover_note_findings', []),
-    })
-    errors = validate_assessment(output, run, counsel_override_id=amendment_id)
-    relevant = [e for e in errors if e.startswith(amendment_id + ':') or 'Unknown evidence' in e or 'Quote does not match' in e]
-    if relevant:
-        raise WorkflowError(' '.join(relevant))
+    if not inconclusive:
+        # Overrides share the same source/authority checks as model proposals.
+        from .models import AssessmentOutput
+        from .policy import validate_assessment
+        output = AssessmentOutput.model_validate({
+            'clauses': [candidate if c is clause else c['assessment'] for c in run['clauses']],
+            'facts': run.get('facts', []),
+        })
+        errors = validate_assessment(output, run, counsel_override_id=amendment_id)
+        relevant = [e for e in errors if e.startswith(amendment_id + ':') or 'Unknown evidence' in e or 'Quote does not match' in e]
+        if relevant:
+            raise WorkflowError(' '.join(relevant))
     new.update(candidate)
     clause['counsel_comment'] = update.rationale.strip()
     run['lifecycle'] = 'in_progress'
     run['version'] += 1
     clause['version'] += 1
-    clause['confirmed'] = False
+    clause['confirmed'] = inconclusive
     run['reviewed'] = False
     run['summary']['stale'] = True
     for submission in run['escalations']:

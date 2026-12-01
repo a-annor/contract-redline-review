@@ -940,8 +940,7 @@ def test_specialists_and_unknown_identities_cannot_start_new_runs(api, monkeypat
     assert not queued and not app.state.store.list()
 
 
-@pytest.mark.parametrize('decision', ['decline', 'return'])
-def test_returned_matter_requires_a_comment_and_cannot_bypass_review(api, decision):
+def test_declined_matter_requires_a_comment_and_cannot_bypass_review(api):
     client, app, _ = api
     run = seed(app,action='escalate',classification='outside_playbook',roles=['GC'],policy_ref='PB-01')
     finish_review(run)
@@ -959,16 +958,17 @@ def test_returned_matter_requires_a_comment_and_cannot_bypass_review(api, decisi
                                json=request_body(run,actor_id='gc-demo'))
         assert response.status_code == 200
     endpoint = f'/api/runs/{run["id"]}/escalations/{packet["id"]}/decisions'
-    body = {'amendment_id':'new-amendment','actor_id':'gc-demo','decision':decision}
+    body = {'amendment_id':'new-amendment','actor_id':'gc-demo','decision':'decline'}
+    assert client.post(endpoint, json={**body, 'decision':'return', 'reason':'Revise these terms.'}).status_code == 422
     for comment in ({}, {'reason':'   '}):
         assert client.post(endpoint, json={**body, **comment}).status_code == 422
     reason = 'The proposed exception is outside our position.'
     response = client.post(endpoint, json={**body, 'reason':reason})
     assert response.status_code == 200
-    assert response.json()['matter_status'] == 'returned'
+    assert response.json()['matter_status'] == 'in_progress'
     assert response.json()['escalations'][-1]['clauses'][0]['decisions']['GC']['reason'] == reason
-    assert client.get(f'/api/runs/{run["id"]}').json()['matter_status'] == 'returned'
-    assert client.get('/api/runs').json()[0]['matter_status'] == 'returned'
+    assert client.get(f'/api/runs/{run["id"]}').json()['matter_status'] == 'in_progress'
+    assert client.get('/api/runs').json()[0]['matter_status'] == 'in_progress'
     assert client.post(f'/api/runs/{run["id"]}/complete',json=request_body(run,action='negotiate',
         reason='Awaiting revised terms.')).status_code == 409
 

@@ -6,11 +6,11 @@ The prototype runs the three skills in a fixed workflow. The [decision log](../d
 
 ## 1. New run and inputs
 
-Login offers Jane Doe (Commercial Counsel) or Alex Morgan (General Counsel) using a centred, underlined profile switch below Sign in. The app header shows the selected person and Sign out. Commercial Counsel’s matter filter lists Processing, Ready for review, In progress, Escalated, Returned, Negotiated, Signed and Failed. Its three queue counts are Ready for review, In progress and In escalation review. A submitted matter stays Escalated until counsel records the signature or a reviewer returns or declines the terms. Returned matters show the reviewer’s comment in Escalations. Signed reviews are read-only. Detailed stages appear in Processing. Archiving preserves status and audit history. The Review tab ends with the deal summary and Save review.
+Login offers Jane Doe (Commercial Counsel) or Alex Morgan (General Counsel) using a centred, underlined profile switch below Sign in. The app header shows the selected person and Sign out. Commercial Counsel’s matter filter lists Processing, Ready for review, In progress, Escalated, Negotiated, Signed and Failed; Returned appears only for historical records. Its three queue counts are Ready for review, In progress and In escalation review. A submitted matter stays Escalated until counsel records the signature or a reviewer declines the terms. Declined matters move to In progress, with the reviewer’s comment in Escalations. Signed reviews are read-only. Detailed stages appear in Processing. Archiving preserves status and audit history. The Review tab ends with the deal summary and Save review.
 
 **New run** opens a popup for selecting a deal and naming the run; the default title is the merchant name. **Continue** opens **Upload documents**, where counsel drops or chooses one tracked-changes DOCX under **Markup** and can add supporting PDFs, DOCX files, PNGs or JPEGs. The **From deal registry** note in the review opens the deal source. A fresh database imports the eight recorded reviews from `demo/reviews.json` once; later user actions and runs stay local.
 
-Commercial Counsel Home provides **New run** and existing merchant runs. The **In escalation review** count covers escalated matters with outstanding reviewer decisions. General Counsel Home provides **Needs review, Accepted, Declined and Returned** counts and matching filters, plus an **Overview** button. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it shows the submitted clauses with links to their assessments. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show returned or declined outcomes before acceptance. Previous terms remain identified. Open a matter to view its escalations. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. Review history records the version affected by each action. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. After processing completes, counsel reviews the findings.
+Commercial Counsel Home provides **New run** and existing merchant runs. The **In escalation review** count covers escalated matters with outstanding reviewer decisions. General Counsel Home provides **Needs review, Accepted and Declined** counts and matching filters, plus an **Overview** button; historical Returned records add their own category when present. Rows group that person’s clause decisions by escalation submission. A request can contain several clauses; opening it shows the submitted clauses with links to their assessments. Personal counts and filters count requests, while each clause retains its own decision. Pending decisions keep a request in Needs review; completed requests show declined outcomes before acceptance, while historical returns remain readable. Previous terms remain identified. Open a matter to view its escalations. Deal details from the supplied matter remain visible above the clause review; missing optional metadata is omitted. Document references are grouped into **Uploaded documents** and **Standard documents**, with Deal registry, Negotiation playbook and Standard MSA in the latter. Document extraction results use Completed or Failed; missing and partial evidence remains visible. Review history records the version affected by each action. **History** records user actions, while **Processing** records extraction, model calls, validation, failures and retries. After processing completes, counsel reviews the findings.
 
 | Field / section | Initial build | Later integration |
 |---|---|---|
@@ -18,7 +18,7 @@ Commercial Counsel Home provides **New run** and existing merchant runs. The **I
 | Merchant | Search the mock deal registry and select a deal to populate the sections below. | Connect the same selection flow to a deal database. |
 | Deal details | Load the selected matter's structured metadata. | Populate from the connected deal record. |
 | Redlines | Require one tracked-changes DOCX for uploaded reviews. Demo reviews use supplied markup or structured redlines. | Connect the current markup from a document management system. |
-| Cover note | Load the supplied merchant counsel note for demo reviews. | Paste text or upload a separately labelled document. |
+| Cover note | Use the selected intake record's associated merchant counsel note for saved and uploaded reviews. | Connect the note associated with the selected draft. |
 | Supporting documents | Accept optional files on the upload page and show linked sources for demo reviews. | Connect files from a document management system. |
 
 Demo records and external manifests use the same extraction and assessment pipeline. The run status shows provider failures. File categories organise inputs. The playbook governs evidence authority.
@@ -30,7 +30,7 @@ General Counsel opens **Overview** where Commercial Counsel sees **New run**. Th
 | Section | Information and calculation |
 |---|---|
 | Workload | Current matter status, Completed reviews and Escalated matters follow the selected sign-off area. Failed and archived runs are excluded from current counts. Weekly lines show recorded matter creation, completed review and signature. |
-| Escalation decisions | A bar chart shows Needs review, Accepted, Declined and Returned for current submitted terms, once per clause and required role. The Waiting decisions KPI uses the same Needs review count. Exclude stale packets and archived matters; filter by the exact owner role. Like current matter status, these counts remain visible regardless of the selected historical period. Personal decision lists remain on Home. |
+| Escalation decisions | A bar chart shows Needs review, Accepted and Declined for current submitted terms, once per clause and required role; historical Returned outcomes appear when present. The Waiting decisions KPI uses the same Needs review count. Exclude stale packets and archived matters; filter by the exact owner role. Like current matter status, these counts remain visible regardless of the selected historical period. Personal decision lists remain on Home. |
 | Amendment classifications | Weekly lines for the playbook’s four classifications: Within standard, Within fallback, Outside playbook and Non-negotiable. Count each matter/clause once under its initial classification at its first dated prepared review. Missing or conflicting classification snapshots are omitted and reported in the API. |
 | Turnaround | One **Average turnaround** KPI: arithmetic mean of run creation to first completed user review. Show the elapsed time, or `-` when no completed sample exists. The API retains sample counts and excludes invalid timestamps. |
 
@@ -46,10 +46,12 @@ flowchart TD
     start --> extract["Read deal facts and cover note; parse Word revisions and extract PDF/image text"]
     extract --> reconcile["Reconcile actual amendments with the supplied tracker; retain extraction gaps"]
     reconcile --> retrieve["Retrieve affected and related clauses, applicable playbook rules and supporting passages"]
-    retrieve --> assess["LLM assesses changes, cover-note claims and cross-document effects"]
+    retrieve --> assess["LLM assesses amendments and cross-document effects using the supplied context"]
     assess --> validate{"Coverage, citations and policy checks pass?"}
     validate -->|"One correction with feedback"| assess
-    validate -->|"Unresolved failure"| blocked["Preserve evidence and available draft; show retry"]
+    validate -->|"Unresolved failure"| blocked["Preserve evidence and available draft; offer retry or manual review"]
+    blocked --> manual["Inconclusive: counsel records a decision and comment after checking evidence"]
+    manual --> review
     validate -->|"Yes"| prepare["Python derives next step; LLM drafts the deal summary"]
     prepare --> review
     review --> position["Recheck overrides; derive next step and outstanding sign-off roles"]
@@ -60,8 +62,8 @@ flowchart TD
     save --> next{"Derived next step"}
     next -->|"Ready to sign or Negotiate"| handoff["Counsel communicates readiness or counter-positions"]
     next -->|"Escalate"| submit["Submit frozen terms and counsel comments to named roles"]
-    submit --> decision["Decision owners accept, decline or return with a comment"]
-    decision --> outcome{"Returned or declined terms?"}
+    submit --> decision["Decision owners approve or decline with a comment"]
+    decision --> outcome{"Declined terms?"}
     outcome -->|"Yes"| review
     outcome -->|"No"| reconcileSummary["Reconcile summary and resolve remaining blockers before signature"]
 ```
@@ -150,7 +152,7 @@ Confirm structured-output support, quota and provider data terms during setup. E
 | User review | Verify evidence and decide the position. | Show material issues first while retaining routine changes and explicit clause confirmation. Citation clicks open source passages and record evidence views; overrides require reasons and preserve the AI proposal. |
 | Review decision | Link each clause to its confirmation, decision and any approvers. | Show the next step derived from the clause decisions, its reason and any counsel changes. Clause overrides take a recommendation and a comment. Preserve the original AI assessment and keep Sales follow-up with its cited finding. |
 | Save review | Save the next step and accepted summary after a short confirmation. | If escalating, send to the applicable sign-off roles and freeze the submitted terms, any saved clause comments and evidence for the reviewer. |
-| Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show the assigned roles, exact terms, reason and citations. Reviewers can inspect sources at their discretion and accept, decline or return frozen terms with a mandatory comment. All named roles must accept before counsel can record a signature, with ordinary review blockers still enforced. Prevent self-approval and hard-line waivers. |
+| Escalate | Obtain decisions on terms beyond the user's counsel authority. | Show the assigned roles, exact terms, reason and citations. Reviewers can inspect sources at their discretion and approve or decline frozen terms with a mandatory comment. Historical returned decisions remain readable; a new decline puts the matter back in progress for negotiation. All named roles must accept before counsel can record a signature, with ordinary review blockers still enforced. Prevent self-approval and hard-line waivers. |
 | Update the review | Keep outputs aligned with human decisions. | Recompute the position after overrides and escalation outcomes. Changed terms invalidate affected review/sign-off state. Keep user edits and mark the summary for review. |
 | Record history | Explain what happened during the run. | Persist user actions (views, confirmations, overrides, submissions and decisions) and automated events (extraction, model/version, validation, retries, duration and cost where available), linked by run ID. Show a readable timeline; do not store private model reasoning. |
 
@@ -163,7 +165,7 @@ The escalation matrix and clause-specific routes are in the [playbook](../../pla
 | Output | Contents / interaction |
 |---|---|
 | Matter overview | Run title, merchant, deal details, processing/review status, key risks, evidence gaps, recommended next step and outstanding escalations. |
-| Cover-note assessment | Show merchant counsel’s cover note first, followed by the assessment and inline citations. The Evidence dropdown lists the unique source documents and tracks openings. |
+| Cover note | Show merchant counsel’s original note with its source reference as context for the amendment review. |
 | Clause assessments | Original/proposed wording and revision view; actual effect, playbook classification, recommendation, conditions, rationale, counter-language and escalation roles. |
 | Cross-document findings | Relevant concessions, definition dependencies, conflicting terms, tracker discrepancies and Sales commitments, linked to affected assessments. |
 | Evidence viewer | Word citations download the original DOCX. The clause comparison stays in the review. PDFs open at the cited page, and images show the original. Policy and deal registry citations open the relevant section or field. |
@@ -175,7 +177,7 @@ The escalation matrix and clause-specific routes are in the [playbook](../../pla
 Each cross-document finding carries its own citations, displayed beside the finding with the document name and page or section. Uncertainty identifies the missing information and cites available context where possible. Related-clause links resolve against the extracted agreement, including whole sections and schedules; missing sources remain explicit.
 Reasoning has its own source references. The full clause evidence list combines those with finding, condition, amendment and policy sources for review controls and the Evidence section.
 
-The cover-note assessment summarises all material claims in up to four short, cited paragraphs. Detailed clause reasoning and individual conflicts remain in the amendment assessments.
+Material discrepancies between merchant counsel’s explanation and the documents appear under the affected amendment, with supporting citations.
 
 Original sources remain accessible before review completion. The completion gate protects Save review and escalation submission. Approval resolves the submitted exception. Counsel must resolve any remaining blockers before signing. External communication remains a user action.
 
@@ -209,3 +211,7 @@ Risk and time ratings are carried from the [as-is assessment](as-is-process.md#4
 ### Document-opening tracker
 
 Count each unchanged source document once per person within a run. The header counts all listed documents. Each clause counts its required documents for completion, and counsel confirms the assessment separately. History records which citation each person opened. The count resets when a source changes.
+
+### Inconclusive assessment
+
+Keep the extracted evidence and any previous AI draft available. Commercial Counsel can record Counter, Escalate or Reject with a mandatory comment after opening the required documents. Recording the decision confirms that clause review. Accept is unavailable; non-negotiable terms cannot be waived and escalation requires an identified playbook route. A review that stops after extraction can open this same flow. Deal facts remain supplied by the selected registry record. The normal deal-summary and save-review controls still apply.

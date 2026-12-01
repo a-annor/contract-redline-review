@@ -159,7 +159,7 @@ def test_assessment_checks_quotes_against_selected_source_ids(tmp_path, monkeypa
 
     def generate(*args, payload, **kwargs):
         observed.update(payload)
-        return {'clauses': [assessment], 'cover_note_assessment': ''}, {}
+        return {'clauses': [assessment]}, {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     configured = Settings(root=tmp_path)
@@ -197,8 +197,7 @@ def test_assessment_reuses_both_word_versions_and_citable_deal_facts(tmp_path, m
 
     def generate(*args, payload, **kwargs):
         observed.update(payload)
-        return {'clauses': [], 'cover_note_assessment': '',
-                'facts': [{'name': 'merchant_name', 'value': 'Example name',
+        return {'clauses': [], 'facts': [{'name': 'merchant_name', 'value': 'Example name',
                            'citations': [{'evidence_id': 'merchant'}]}]}, {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
@@ -215,7 +214,7 @@ def test_assessment_reuses_both_word_versions_and_citable_deal_facts(tmp_path, m
     assert result.output.facts[0].citations[0].quote == 'Example name'
 
 
-def test_assessment_resolves_short_ids_and_attaches_exact_policy_and_cover_note(tmp_path, monkeypatch):
+def test_assessment_resolves_short_ids_and_keeps_cover_note_as_context(tmp_path, monkeypatch):
     note = source('note', 'cover_note', 'context', 'cover_note', 'Requested a smaller fee.')
     amendment = Amendment(id='price', clause_ref='5.2', original_text='The fee shall apply.',
                           proposed_text='The fee will apply.', evidence_ids=['markup-change'])
@@ -224,6 +223,7 @@ def test_assessment_resolves_short_ids_and_attaches_exact_policy_and_cover_note(
 
     def generate(*args, payload, **kwargs):
         amendment_id = payload['actual_amendments'][0]['evidence_ids'][0]
+        assert any(item.get('text') == note['text'] for item in payload['evidence'])
         return {'clauses': [{
             'amendment_id': 'price', 'actual_change': 'Changes shall to will.',
             'classification': 'within_standard', 'recommendation': 'accept', 'materiality': 'low',
@@ -231,9 +231,6 @@ def test_assessment_resolves_short_ids_and_attaches_exact_policy_and_cover_note(
             'citations': [{'evidence_id': amendment_id}],
             'conditions': [{'description': 'The wording is present.', 'met': True,
                             'evidence_ids': [amendment_id]}],
-        }], 'cover_note_findings': [{
-            'text': 'The markup leaves the fee unchanged.',
-            'citations': [{'evidence_id': amendment_id}],
         }]}, {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
@@ -244,8 +241,7 @@ def test_assessment_resolves_short_ids_and_attaches_exact_policy_and_cover_note(
     assert clause.conditions[0].evidence_ids == ['markup-change']
     assert clause.citations[0].evidence_id == 'markup-change'
     assert 'G1' in clause.citations[1].quote
-    assert any(c.quote == note['text'] for c in result.output.cover_note_citations)
-    assert result.output.cover_note_findings[0].citations[0].evidence_id == 'markup-change'
+    assert set(result.output.model_dump()) == {'clauses', 'facts'}
 
 
 @pytest.mark.parametrize('clause_ref, expected', [('13.1', 'G2'), ('15.2', None)])
@@ -259,7 +255,7 @@ def test_only_matching_scoped_rule_resolves_omitted_fallback(tmp_path, monkeypat
             'classification': 'within_fallback', 'recommendation': 'accept', 'materiality': 'low',
             'rationale': 'G2 permits mutual confidentiality.', 'policy_refs': ['G2'],
             'citations': [{'evidence_id': payload['actual_amendments'][0]['evidence_ids'][0]}],
-        }], 'cover_note_assessment': ''}, {}
+        }]}, {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     inputs = AssessmentInput.model_validate({**context, 'current_date': '2026-11-04'})

@@ -131,18 +131,7 @@ def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence:
     volume = effective_volume(run['matter'], output, volume_evidence)
     tier_value = run['matter']['merchant'].get('risk_tier')
     tier = int(tier_value) if str(tier_value) in {'1', '2', '3'} else None
-    all_citations = list(output.cover_note_citations)
-    if run['matter'].get('cover_note', '').strip():
-        if not output.cover_note_assessment.strip():
-            errors.append('Provide an assessment of the supplied merchant cover note.')
-        if not any(evidence.get(c.evidence_id, {}).get('source_id') == 'cover_note'
-                   and evidence[c.evidence_id].get('kind') == 'context'
-                   for c in output.cover_note_citations):
-            errors.append('Cite the supplied merchant cover note in its assessment.')
-    for finding in output.cover_note_findings:
-        all_citations.extend(finding.citations)
-        if not finding.citations:
-            errors.append('Cite at least one supplied passage for each cover-note finding.')
+    all_citations = []
     for fact in output.facts:
         all_citations.extend(fact.citations)
         if not fact.citations:

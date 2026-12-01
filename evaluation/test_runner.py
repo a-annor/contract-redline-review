@@ -25,8 +25,7 @@ def fixture():
             {'id': 'rule', 'kind': 'policy', 'source_id': 'policy', 'text': 'Standard term.', 'source_name': 'Policy', 'locator': 'Rule'},
         ],
         'clauses': [{'amendment': {'clause_ref': '1', 'evidence_ids': ['wording']}, 'assessment': assessment}],
-        'facts': [], 'cover_note_assessment': '', 'cover_note_findings': [], 'cover_note_citations': [],
-        'summary': {'ai_draft': {'text': 'A short summary.', 'evidence_ids': ['rule']}}, 'issues': [],
+        'facts': [], 'summary': {'ai_draft': {'text': 'A short summary.', 'evidence_ids': ['rule']}}, 'issues': [],
     }
 
 

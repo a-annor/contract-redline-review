@@ -145,16 +145,9 @@ class Fact(BaseModel):
     value: str
     citations: list[Citation] = Field(default_factory=list)
 
-class CoverNoteFinding(BaseModel):
-    text: NonBlankText
-    citations: list[Citation]
-
 class AssessmentOutput(BaseModel):
     clauses: list[ClauseAssessment]
     facts: list[Fact] = Field(default_factory=list)
-    cover_note_assessment: str
-    cover_note_citations: list[Citation] = Field(default_factory=list)
-    cover_note_findings: list[CoverNoteFinding] = Field(default_factory=list)
 
 class SummaryOutput(BaseModel):
     text: str
@@ -208,5 +201,5 @@ class IssueDisposition(ReviewAction):
 class EscalationDecision(BaseModel):
     amendment_id: str
     actor_id: str
-    decision: Literal['approve', 'decline', 'return']
+    decision: Literal['approve', 'decline']
     reason: Annotated[NonBlankText, Field(max_length=2000)]

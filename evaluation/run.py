@@ -48,9 +48,6 @@ def automatic_checks(run: dict) -> dict:
     clauses = [c['assessment'] for c in run['clauses']]
     output = {
         'clauses': clauses, 'facts': run['facts'],
-        'cover_note_assessment': run['cover_note_assessment'],
-        'cover_note_findings': run.get('cover_note_findings', []),
-        'cover_note_citations': run['cover_note_citations'],
     }
     references = list(citations_in(output))
     draft = run['summary'].get('ai_draft', {})

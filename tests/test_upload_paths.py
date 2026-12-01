@@ -90,7 +90,9 @@ def test_uploaded_markup_drives_review_with_optional_support(registry, tracked_m
     run = app.state.store.get(response.json()['id'])
     assert run['matter']['merchant'] == matter['merchant']
     assert run['matter']['deal'] == matter['deal']
-    assert run['matter']['redlines'] == [] and run['matter']['cover_note'] == ''
+    assert run['matter']['redlines'] == []
+    assert run['matter']['cover_note'] == matter['cover_note']
+    assert any(entry['source_id'] == 'cover_note' and entry['text'] == matter['cover_note'] for entry in run['evidence'])
     documents = run['matter']['documents']
     assert [(doc['role'], doc['bucket']) for doc in documents] == (
         [('markup', 'redlines'), ('supporting', 'supporting')] if support else [('markup', 'redlines')]

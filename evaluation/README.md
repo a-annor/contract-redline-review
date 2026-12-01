@@ -23,7 +23,7 @@ Outputs replace `var/evaluation/results.json` and `var/evaluation/evaluation.xls
 | Review time (seconds) | Time to prepare the review, including retries. Uses existing local caches and excludes the separate source-support check and initial setup. |
 | Source-support check completed | Whether the model returned a usable result for the explanations submitted. |
 | Supported / Unsupported / Unclear | The checker's judgement of whether the cited evidence supports each explanation. |
-| Explanations checked | Clause explanations, supporting observations, uncertainty notes, cover-note paragraphs and AI deal-summary sentences. |
+| Explanations checked | Clause explanations, supporting observations, uncertainty notes and AI deal-summary sentences. |
 
 **Results** includes every checked explanation and a Result filter. **Findings** contains Unsupported or Unclear explanations, unavailable checks and incomplete reviews. Corrected attempts remain in the JSON retry history; they do not add duplicate findings. Each row shows the explanation, reason and source documents with their page or section.
 

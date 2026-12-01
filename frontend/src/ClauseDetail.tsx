@@ -2,6 +2,7 @@ import type { Clause, RunDetail } from "./types";
 import { Icon, humanize, formatDate } from "./ui";
 import { ClauseAssessment, hasClauseOverride } from "./ClauseAssessment";
 import { ClauseEvidence } from "./ClauseEvidence";
+import { InconclusiveDecision } from "./InconclusiveDecision";
 import { ClauseWording } from "./ClauseWording";
 
 export function ClauseDetail({
@@ -9,6 +10,7 @@ export function ClauseDetail({
   run,
   showEvidence,
   override,
+  recordDecision,
   confirm,
   busy,
   isCounsel,
@@ -18,6 +20,7 @@ export function ClauseDetail({
   run: RunDetail;
   showEvidence: (id: string, quote?: string, wholeDocument?: boolean) => void;
   override: () => void;
+  recordDecision: (values: Record<string, unknown>) => Promise<void>;
   confirm: () => void;
   busy: boolean;
   isCounsel: boolean;
@@ -38,7 +41,8 @@ export function ClauseDetail({
             Clause {a.clause_ref}: {a.clause_title || "Proposed amendment"}
           </h2>
           <p>
-            {humanize(result.materiality)} materiality
+            {!run.manual_review &&
+              `${humanize(result.materiality)} materiality`}
             {changed ? " · User override" : ""}
           </p>
         </div>
@@ -88,29 +92,56 @@ export function ClauseDetail({
             : "Commercial Counsel updated the assessment and kept the recommendation."}
         </p>
       )}
-      <ClauseAssessment
-        result={result}
-        heading={changed ? "Current assessment" : undefined}
-        recommendationLabel={isCounsel ? "Recommendation" : "Decision"}
-        reasoningLabel={
-          !isCounsel && changed && result.rationale.trim()
-            ? "Commercial Counsel’s comment"
-            : undefined
-        }
-        run={run}
-        showEvidence={showEvidence}
-      />
-      {changed && (
+      {clause.inconclusive ? (
+        <div className="panel assessment-card">
+          <h3 className="card-heading">AI assessment</h3>
+          <span className="pill blue">Inconclusive</span>
+          <p className="clause-text">
+            We couldn’t reach a reliable recommendation for this change. Review
+            the source documents and record your decision.
+          </p>
+        </div>
+      ) : (
+        <ClauseAssessment
+          result={result}
+          heading={changed ? "Current assessment" : undefined}
+          recommendationLabel={isCounsel ? "Recommendation" : "Decision"}
+          reasoningLabel={
+            !isCounsel && changed && result.rationale.trim()
+              ? "Commercial Counsel’s comment"
+              : undefined
+          }
+          run={run}
+          showEvidence={showEvidence}
+        />
+      )}
+      {clause.previous_assessment && (
         <details className="revision-details">
-          <summary>Original AI assessment</summary>
+          <summary>
+            {clause.previous_assessment_verified
+              ? "Previous AI assessment"
+              : "Unverified AI draft"}
+          </summary>
           <ClauseAssessment
-            result={clause.original_assessment}
+            result={clause.previous_assessment}
             heading={null}
             run={run}
             showEvidence={showEvidence}
           />
         </details>
       )}
+      {(changed || clause.inconclusive) &&
+        clause.original_assessment.actual_change && (
+          <details className="revision-details">
+            <summary>Original AI assessment</summary>
+            <ClauseAssessment
+              result={clause.original_assessment}
+              heading={null}
+              run={run}
+              showEvidence={showEvidence}
+            />
+          </details>
+        )}
       <ClauseEvidence
         run={run}
         amendment={a}
@@ -119,43 +150,53 @@ export function ClauseDetail({
         documentCoveredEvidenceIds={documentCoveredEvidenceIds}
         showEvidence={showEvidence}
       />
-      <div className="panel review-actions">
-        <div>
-          <h3 className="review-actions-title">
-            {clause.confirmed
-              ? "You have reviewed this assessment"
-              : "Your judgement"}
-          </h3>
-          <p>
-            {isCounsel
-              ? "Confirm the evidence-led position or record a reasoned override."
-              : "Switch to Commercial Counsel to confirm or amend this assessment."}
-          </p>
+      {clause.inconclusive ? (
+        <InconclusiveDecision
+          key={`${a.id}:${clause.version}`}
+          clause={clause}
+          disabled={busy || !isCounsel}
+          documentsOpened={allRequiredDocumentsOpened}
+          save={recordDecision}
+        />
+      ) : (
+        <div className="panel review-actions">
+          <div>
+            <h3 className="review-actions-title">
+              {clause.confirmed
+                ? "You have reviewed this assessment"
+                : "Your judgement"}
+            </h3>
+            <p>
+              {isCounsel
+                ? "Confirm the evidence-led position or record a reasoned override."
+                : "Switch to Commercial Counsel to confirm or amend this assessment."}
+            </p>
+          </div>
+          <div className="button-row">
+            <button
+              className="button secondary"
+              disabled={busy || !isCounsel}
+              onClick={override}
+            >
+              <Icon name="edit" size={13} />
+              Override
+            </button>
+            <button
+              className="button primary"
+              disabled={
+                busy ||
+                !isCounsel ||
+                clause.confirmed ||
+                !allRequiredDocumentsOpened
+              }
+              onClick={confirm}
+            >
+              <Icon name="check" size={13} />
+              {clause.confirmed ? "Confirmed" : "Confirm assessment"}
+            </button>
+          </div>
         </div>
-        <div className="button-row">
-          <button
-            className="button secondary"
-            disabled={busy || !isCounsel}
-            onClick={override}
-          >
-            <Icon name="edit" size={13} />
-            Override
-          </button>
-          <button
-            className="button primary"
-            disabled={
-              busy ||
-              !isCounsel ||
-              clause.confirmed ||
-              !allRequiredDocumentsOpened
-            }
-            onClick={confirm}
-          >
-            <Icon name="check" size={13} />
-            {clause.confirmed ? "Confirmed" : "Confirm assessment"}
-          </button>
-        </div>
-      </div>
+      )}
     </section>
   );
 }
