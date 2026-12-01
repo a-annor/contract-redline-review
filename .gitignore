@@ -1,7 +1,5 @@
 /thinking/
 /AGENTS.md
-/docs/walkthrough.md
-/docs/evaluation.md
 /.env
 /.env.*
 !/.env.example

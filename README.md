@@ -4,43 +4,73 @@ Intelligent contract review and negotiation support. Verity compares Word amendm
 
 ## Run locally
 
-Use **Python 3.11** and **Node.js 24 LTS** with npm. The first setup needs internet access for dependencies and extraction models.
+Install **Git**, **Python 3.11** and **Node.js 24 LTS** with npm. These commands use Bash on macOS or Linux; native Windows setup has not been verified. The first installation needs internet access and several GB of free space for dependencies and document models. [Python downloads](https://www.python.org/downloads/) · [Node.js downloads](https://nodejs.org/en/download/).
 
-Run these commands from the repository root.
+Check the runtimes before installing:
 
 ```bash
+python3.11 --version
+node --version
+npm --version
+```
+
+| Command | Expected output |
+|---|---|
+| `python3.11 --version` | `Python 3.11.x` |
+| `node --version` | `v24.x.x` |
+| `npm --version` | A version number, such as `11.x.x`; npm is included with Node.js. |
+
+The `x` represents the installed patch version. If a command returns `command not found`, install that runtime or ensure its executable is available in your terminal before continuing.
+
+Get the project and prepare it:
+
+```bash
+git clone --branch dev https://github.com/a-annor/contract-redline-review.git
+cd contract-redline-review
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
-# Add OPENAI_API_KEY to .env in your editor.
+```
+
+If you already have the checkout, start at the setup command from its root directory.
+
+Setup installs dependencies and prepares document processing and semantic retrieval. It creates .venv and .env, preserving any existing .env. No separate extraction commands or environment activation are needed.
+
+Open the generated, git-ignored .env file in your editor and add your key for fresh AI reviews:
+
+```dotenv
+OPENAI_API_KEY=your_key_here
+```
+
+Keep the supplied model settings. You can leave the key blank to inspect the saved examples. Then start the app:
+
+```bash
 ./scripts/start.sh
 ```
 
-Setup creates `.venv` and `.env`, installs dependencies, and warms the local tokenizer, OCR and retrieval models. Later starts reuse downloaded files. Existing `.env` files are preserved. See [Python downloads](https://www.python.org/downloads/) and [Node.js downloads](https://nodejs.org/en/download/).
+Wait for both services to start, then open [Verity](http://127.0.0.1:5173). The [API docs](http://127.0.0.1:8000/docs) run on port 8000. Keep the terminal open; Ctrl+C stops both services. For later sessions, run `./scripts/start.sh` again.
 
-Open [Verity](http://127.0.0.1:5173). The [API docs](http://127.0.0.1:8000/docs) run on port 8000. Press Ctrl+C to stop both services.
+### Explore the saved reviews
 
-### Try a demo review
+1. Sign in as **Commercial Counsel** and open one of the eight saved reviews. Viewing these examples needs no API key or model calls.
+2. Follow citations and inspect the assessments, history and deal summary.
+3. Sign out and select **General Counsel** to inspect the assigned escalation and Overview.
 
-1. Sign in as **Commercial Counsel**. Select **New run**, choose a merchant, enter a title and select **Use demo documents**.
-2. Open the run when it is **Ready for review**. Follow the citations, confirm or override the clause assessments, and review the matter decision and draft deal summary.
-3. Select **Save review** to record your decision and submit any escalations. Switch to **General Counsel** to review assigned exceptions.
+The eight examples load automatically into a new local database. Restarts preserve changes. New runs, uploads and decisions stay in ignored var/.
 
-For your own files, choose **Continue** instead of using demo documents. Upload one Word document with tracked changes and optionally add supporting PDFs, Word files or images.
+### Run a fresh AI review
+
+A fresh review needs the configured OpenAI API key, API billing and access to the models. The setup command above prepares document processing; there is no additional command to run.
+
+1. Sign in as **Commercial Counsel**, select **New run**, choose a merchant and continue.
+2. Upload that merchant’s tracked-changes DOCX under **Markup**. Add any related evidence under **Supporting documents**, then select **Start review**. The supplied files are in the data/ folder, named by matter and merchant.
+3. Follow progress in the run. When ready, inspect the assessments and citations, open the required documents, confirm each clause or record and confirm an override, then accept or edit the deal summary and save the review.
+
+Deal facts and the cover note come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
 
 ### Model settings
 
-Verity calls the OpenAI Responses API directly. Set `OPENAI_API_KEY` in the ignored `.env` file. Assessment and attachment checks use `gpt-6.2-sol`; deal summaries use `gpt-6.1-terra`. Both use medium reasoning. Model names and reasoning settings are configurable in [.env.example](.env.example).
+Verity calls the OpenAI Responses API directly. The large model, `gpt-6.2-sol`, handles assessments, attachment checks and source-support evaluation. The small model, `gpt-6.1-terra`, drafts deal summaries. Both use medium reasoning. Model names and reasoning settings are configurable in [.env.example](.env.example); evaluation reuses the large-model settings and needs no separate key.
 
-Selected contract evidence and deal facts are sent to OpenAI. Responses use strict JSON schemas with server-side response storage disabled. Verity checks citations and playbook conditions locally. Processing history records the model and reported token usage.
-
-### Optional input budget
-
-No token settings are required for the supplied matters. The assessment requests in the two live OpenAI tests used about 10,000–11,000 input tokens, within the default **100,000 estimated-token input budget**.
-
-To change that budget for larger files or a different model, uncomment `ASSESSMENT_INPUT_TOKEN_BUDGET=100000` in your ignored `.env` file and set a positive whole number. If your existing `.env` has no such line, add it. It is the maximum estimated input for one assessment request, including instructions, selected evidence and response schema. The provider sets its own context window, quota and billing limits.
-
-If a matter exceeds the budget, Verity splits it into related clause groups. Required attachment review can be split into sections if a connected group still cannot fit. A local tokenizer estimates size before sending. OpenAI usage supplies the actual count afterward. Smaller budgets can create more calls, repeat shared context and increase latency or cost.
-
-Early Google AI Studio trials encountered tight token quotas and service overload. Those trials motivated smaller requests, local pacing and reusable checked batches. The current implementation keeps one input budget and bounded retries that respect provider timing. A busy service can still fail even when a request is within budget.
+Fresh reviews send selected contract evidence and deal facts to OpenAI. Processing history records calls and token usage. The optional input budget in .env.example needs no change for the supplied matters.
 
 ## Run tests
 
@@ -52,26 +82,29 @@ npm --prefix frontend run build
 
 The automated tests exercise extraction, citations, policy and review controls using fixtures and mocked model responses.
 
-## Use a matter manifest
+## Run evaluation
 
-The CLI uses the same engine as the app. Use `extract` to check the evidence and `review` to generate a model assessment. Filenames in the manifest resolve from `--input-root`. [Manifest format](docs/dataset.md)
+To generate fresh reviews and an evaluation workbook for all eight supplied matters:
 
 ```bash
-.venv/bin/python -m backend.app.cli review \
-  --manifest /path/to/matter.json \
-  --input-root /path/to/source-directory \
-  --output var/review-result.json
+.venv/bin/python evaluation/run.py
 ```
 
-Run the CLI with `--help` for options for an alternate playbook, baseline, assessment date or state directory.
+This uses the configured API key and replaces `var/evaluation/results.json` and `var/evaluation/evaluation.xlsx`. It uses a separate evaluation database and leaves the app’s runs unchanged. To rebuild Excel without model calls, use `.venv/bin/python evaluation/run.py --report-only --input evaluation/results/results.json`. See the [evaluation guide](evaluation/README.md) for what each check means.
 
-## Project reference
+## Setup troubleshooting
 
-- [Code map](docs/code-map.md) for the extraction, assessment, summary and review flows
-- [Workflow](docs/discovery/future-state.md) and [design decisions](docs/decisions.md)
-- [Dataset inventory](docs/discovery/data-inventory.md) and [design guidelines](DESIGN.md)
-- [Evaluation checks](evaluation/README.md) for coverage, citation records and model-judged source support
+| Symptom | What to check |
+|---|---|
+| `python3.11` is not found | Install Python 3.11, or set `REDLINE_PYTHON` to its executable path when running setup. |
+| Package or model download fails | Check internet access and available disk space, then rerun setup or model warm-up. Existing credentials are preserved. |
+| Port 8000 or 5173 is already in use | Stop the previous Verity terminal with Ctrl+C before restarting. |
+| A new review cannot reach the model | Check the local key, API billing and access to the configured models. Inspect Processing for the recorded failure; saved examples remain available. |
 
-Verity uses simulated identities. The app keeps uploads, model caches and SQLite run history under `var/`.
+## Further information
+
+[Architecture](docs/code-map.md) · [Workflow](docs/discovery/future-state.md) · [Design decisions](docs/decisions.md) · [Dataset](docs/dataset.md)
+
+Verity uses simulated identities.
 
 If the AI assessment fails, documents and any available draft are saved. Completing a review without a usable AI assessment is not yet supported.

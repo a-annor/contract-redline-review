@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
-from pydantic import BaseModel, Field, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 NonBlankText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 ReviewComment = Annotated[NonBlankText, Field(max_length=2000)]

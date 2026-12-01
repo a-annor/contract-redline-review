@@ -9,7 +9,7 @@ export interface NewRunDraft {
   titleEdited: boolean;
 }
 
-export type CurrentMarkup = File | "demo" | null;
+export type CurrentMarkup = File | null;
 
 const maxFiles = 5;
 const maxFileBytes = 10 * 1024 * 1024;
@@ -25,7 +25,7 @@ export function NewRunDialog({
   matters: MatterInput[];
   draft: NewRunDraft | null;
   close: () => void;
-  next: (draft: NewRunDraft, useDemo: boolean) => void;
+  next: (draft: NewRunDraft) => void;
 }) {
   const formId = useId();
   const [matterId, setMatterId] = useState(draft?.matter.matter_id ?? "");
@@ -33,9 +33,10 @@ export function NewRunDialog({
   const [titleEdited, setTitleEdited] = useState(draft?.titleEdited ?? false);
   const matter = matters.find((item) => item.matter_id === matterId);
   const trimmedTitle = title.trim();
-  const selected = matter && trimmedTitle
-    ? { matter, title: trimmedTitle, titleEdited }
-    : null;
+  const selected =
+    matter && trimmedTitle
+      ? { matter, title: trimmedTitle, titleEdited }
+      : null;
 
   return (
     <Dialog
@@ -43,14 +44,6 @@ export function NewRunDialog({
       close={close}
       footer={
         <>
-          <button
-            className="button secondary"
-            type="button"
-            onClick={() => selected && next(selected, true)}
-            disabled={!selected}
-          >
-            Use demo documents
-          </button>
           <button className="button secondary" onClick={close}>
             Cancel
           </button>
@@ -69,7 +62,7 @@ export function NewRunDialog({
         id={formId}
         onSubmit={(event) => {
           event.preventDefault();
-          if (selected) next(selected, false);
+          if (selected) next(selected);
         }}
       >
         <div className="form-field">
@@ -91,11 +84,7 @@ export function NewRunDialog({
             setMatterId(value);
             if (!titleEdited) {
               const selected = matters.find((item) => item.matter_id === value);
-              setTitle(
-                selected
-                  ? `${field(selected.merchant.legal_name)}: review`
-                  : "",
-              );
+              setTitle(selected ? field(selected.merchant.legal_name) : "");
             }
           }}
         />
@@ -152,7 +141,9 @@ function DocumentDropzone({
         if (!busy) onFiles(Array.from(event.dataTransfer.files));
       }}
     >
-      <p>{multiple ? "Drag and drop files here" : "Drag and drop a file here"}</p>
+      <p>
+        {multiple ? "Drag and drop files here" : "Drag and drop a file here"}
+      </p>
       <button
         className="button secondary"
         onClick={() => picker.current?.click()}
@@ -209,23 +200,14 @@ export function UploadDocumentsPage({
       window.removeEventListener("drop", preventFileNavigation);
     };
   }, []);
-  const useDemo = markup === "demo";
-  const markupFile = markup instanceof File ? markup : null;
+  const markupFile = markup;
   const supportingBytes = (selection: File[]) =>
     selection.reduce((total, file) => total + file.size, 0);
-  const supplied = useDemo
-    ? matter.documents.filter((document) => document.bucket === "supporting")
-    : [];
-  const demoMarkup = matter.documents.find(
-    (document) => document.role === "markup" || document.bucket === "redlines",
-  );
   const chooseMarkup = (selection: File[]) => {
     if (busy || !selection.length) return;
     const [file] = selection;
     if (selection.length !== 1 || !/\.docx$/i.test(file.name)) {
-      setError(
-        "Choose one DOCX with tracked changes for the markup.",
-      );
+      setError("Choose one DOCX with tracked changes for the markup.");
     } else if (!file.size || file.size > maxFileBytes) {
       setError("The markup file must contain data and be 10 MB or less.");
     } else if (file.size + supportingBytes(files) > maxUploadBytes) {
@@ -275,48 +257,40 @@ export function UploadDocumentsPage({
         Back
       </button>
       <div className="page-heading">
-        <h1>{useDemo ? "Demo documents" : "Upload documents"}</h1>
+        <h1>Upload documents</h1>
         <p>{field(matter.merchant.legal_name)}</p>
       </div>
       {error && <ErrorBanner message={error} />}
       <section className="upload-section" aria-labelledby="markup">
         <h2 id="markup">Markup</h2>
-        {useDemo ? (
-          <p>
-            {demoMarkup
-              ? demoMarkup.filename.split(/[\\/]/).pop()
-              : "Redlines from deal registry"}
-          </p>
-        ) : (
-          <>
-            <DocumentDropzone
-              label="Markup file"
-              buttonLabel={markupFile ? "Replace file" : "Choose file"}
-              description="Required. One DOCX with tracked changes, up to 10 MB."
-              accept=".docx"
-              busy={busy}
-              onFiles={chooseMarkup}
-            />
-            {markupFile && (
-              <ul className="input-files">
-                <li>
-                  <strong>{markupFile.name}</strong>
-                  <button
-                    className="button secondary small"
-                    aria-label={`Remove ${markupFile.name}`}
-                    onClick={() => {
-                      setMarkup(null);
-                      setError("");
-                    }}
-                    disabled={busy}
-                  >
-                    Remove
-                  </button>
-                </li>
-              </ul>
-            )}
-          </>
-        )}
+        <>
+          <DocumentDropzone
+            label="Markup file"
+            buttonLabel={markupFile ? "Replace file" : "Choose file"}
+            description="Required. One DOCX with tracked changes, up to 10 MB."
+            accept=".docx"
+            busy={busy}
+            onFiles={chooseMarkup}
+          />
+          {markupFile && (
+            <ul className="input-files">
+              <li>
+                <strong>{markupFile.name}</strong>
+                <button
+                  className="button secondary small"
+                  aria-label={`Remove ${markupFile.name}`}
+                  onClick={() => {
+                    setMarkup(null);
+                    setError("");
+                  }}
+                  disabled={busy}
+                >
+                  Remove
+                </button>
+              </li>
+            </ul>
+          )}
+        </>
       </section>
       <section
         className="upload-section"
@@ -332,13 +306,8 @@ export function UploadDocumentsPage({
           busy={busy}
           onFiles={addFiles}
         />
-        {supplied.length || files.length ? (
+        {files.length ? (
           <ul className="input-files">
-            {supplied.map((document) => (
-              <li key={document.document_id}>
-                <strong>{document.filename.split(/[\\/]/).pop()}</strong>
-              </li>
-            ))}
             {files.map((file, index) => (
               <li key={index}>
                 <strong>{file.name}</strong>

@@ -21,8 +21,10 @@ from backend.app.pipeline import process_run
 from backend.app.policy import normalise, validate_assessment
 from backend.app.store import Store
 from grounding import INSTRUCTIONS, judge
+from workbook import write_workbook
 
 OUTPUT = ROOT / 'var/evaluation'
+REFERENCE = ROOT / 'evaluation/results/results.json'
 
 
 def digest(path: Path) -> str:
@@ -128,12 +130,23 @@ def reevaluate_saved(settings, store, report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--evaluator-only', action='store_true', help='Evaluate saved reviews without regenerating them.')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--report-only', action='store_true', help='Build Excel from saved results without model calls.')
+    mode.add_argument('--evaluator-only', action='store_true', help='Evaluate saved reviews without regenerating them.')
+    parser.add_argument('--input', type=Path, help='Saved results JSON for either of the modes above.')
     args = parser.parse_args()
+    if args.input and not (args.report_only or args.evaluator_only):
+        parser.error('Use --input with --report-only or --evaluator-only.')
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    if args.evaluator_only:
-        report = json.loads((OUTPUT / 'results.json').read_text())
-        reevaluate_saved(Settings(), Store(OUTPUT / 'review-runs.sqlite3'), report)
+    if args.report_only or args.evaluator_only:
+        source = args.input or (OUTPUT / 'results.json' if (OUTPUT / 'results.json').exists() else REFERENCE)
+        if not source.is_file():
+            parser.error('Saved results were not found. Provide --input or run a new evaluation.')
+        report = json.loads(source.read_text())
+        if args.evaluator_only:
+            reevaluate_saved(Settings(), Store(OUTPUT / 'review-runs.sqlite3'), report)
+        else:
+            save_report(report)
     else:
         settings = Settings()
         config = settings.model_config()
@@ -160,7 +173,9 @@ def main():
             save_report(report)
         report['finished_at'] = datetime.now(timezone.utc).isoformat()
         save_report(report)
+    write_workbook(report, OUTPUT / 'evaluation.xlsx')
     print('REPORT ' + str(OUTPUT / 'results.json'), flush=True)
+    print('WORKBOOK ' + str(OUTPUT / 'evaluation.xlsx'), flush=True)
 
 
 if __name__ == '__main__':
