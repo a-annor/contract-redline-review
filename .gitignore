@@ -2,7 +2,6 @@
 /AGENTS.md
 /docs/walkthrough.md
 /docs/evaluation.md
-/evaluation/
 /.env
 /.env.*
 !/.env.example
@@ -10,7 +9,7 @@
 /var/
 __pycache__/
 .pytest_cache/
-frontend/node_modules/
+node_modules/
 frontend/dist/
 frontend/*.tsbuildinfo
 .DS_Store

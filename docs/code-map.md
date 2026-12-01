@@ -32,6 +32,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | `frontend/src/assessmentEvidence.ts` | Locate related clauses, sections and schedules in the run’s agreement sources |
 | `frontend/src/theme.css` | Shared colours and typography |
 | `tests/`, `frontend/src/*.test.mjs` | Backend and frontend tests |
+| `evaluation/` | Standalone coverage, citation and source-support checks, saved under `var/evaluation/` |
 | `scripts/inventory.py` | Measure corpus size, formats and source characteristics |
 
 Backend code enforces review and escalation gates. The model proposes findings; users make decisions. Personal escalation rows group a submission, while clause decisions remain separate.
