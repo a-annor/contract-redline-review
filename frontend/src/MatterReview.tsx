@@ -403,9 +403,6 @@ export function MatterReview({
           >
             {label}
             {id === "review" && <small>{run.clauses.length}</small>}
-            {id === "escalations" && run.escalations.length > 0 && (
-              <small>{run.escalations.length}</small>
-            )}
           </button>
         ))}
       </div>
@@ -459,9 +456,6 @@ export function MatterReview({
             </div>
             <div className="review-layout">
               <aside className="clause-nav" aria-label="Clause selection">
-                <div className="clause-nav-head">
-                  All amendments<span>{ordered.length}</span>
-                </div>
                 {ordered.map((item) => (
                   <button
                     className={`clause-choice ${selected?.amendment.id === item.amendment.id ? "active" : ""}`}

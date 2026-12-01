@@ -11,6 +11,7 @@ let CoverNoteReview;
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)),
+    optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, ws: false },
     appType: "custom",
   });

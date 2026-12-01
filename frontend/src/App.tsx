@@ -300,14 +300,11 @@ export default function App() {
     window.location.hash = "new";
     setNewRun("setup");
   };
-  const openUploadDocuments = (next: NewRunDraft, useDemo: boolean) => {
+  const openUploadDocuments = (next: NewRunDraft) => {
     const previous = activeDraft.current;
     const sameMatter = previous?.matter.matter_id === next.matter.matter_id;
     if (!sameMatter) setSupportingFiles([]);
-    setMarkup((previousMarkup) => {
-      if (useDemo) return "demo";
-      return sameMatter && previousMarkup !== "demo" ? previousMarkup : null;
-    });
+    if (!sameMatter) setMarkup(null);
     const selected =
       sameMatter &&
       previous.title === next.title &&
@@ -330,23 +327,15 @@ export default function App() {
         matter_id: selected.matter.matter_id,
         actor_id: actor.id,
       };
-      let created: RunDetail;
-      if (markup !== "demo" || supportingFiles.length) {
-        const form = new FormData();
-        for (const [key, value] of Object.entries(fields)) form.set(key, value);
-        if (markup !== "demo") form.set("markup", markup);
-        for (const file of supportingFiles) form.append("files", file);
-        const path = markup === "demo"
-          ? "/runs/with-supporting-documents"
-          : "/runs/with-documents";
-        created = await request<RunDetail>(path, {
-          method: "POST",
-          headers: { "X-Verity-Upload": "1" },
-          body: form,
-        });
-      } else {
-        created = await send<RunDetail>("/runs", fields);
-      }
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.set(key, value);
+      form.set("markup", markup);
+      for (const file of supportingFiles) form.append("files", file);
+      const created = await request<RunDetail>("/runs/with-documents", {
+        method: "POST",
+        headers: { "X-Verity-Upload": "1" },
+        body: form,
+      });
       if (sessionToken.current !== initiatingSession) return;
       setRuns((previous) => [
         created,
