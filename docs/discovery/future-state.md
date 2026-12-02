@@ -28,9 +28,9 @@ flowchart TD
 
 ### Inputs and evidence
 
-**New run** starts with the mock deal registry. Selecting a merchant supplies the deal facts and cover note, and the title defaults to the merchant's name. A fresh run requires one tracked-changes DOCX as the markup. Supporting PDFs, Word files and images are optional. A new local database opens with eight saved reviews that can be explored without a model key.
+**New run** starts with the mock deal registry. Selecting a merchant supplies the deal facts, cover note and redline tracker, and the title defaults to the merchant's name. An uploaded tracked-changes Word file supplies the amendments if one is selected. Otherwise the review uses the tracker. Supporting PDFs, Word files and images are optional. A new local database opens with eight saved reviews that can be explored without a model key.
 
-Word revision XML establishes the actual amendments and the before-and-after wording. Verity reconciles those changes against the supplied tracker and flags discrepancies. Brightwater has a tracker and no markup, so its prepared review labels the tracker as the source. The original cover note stays visible. Material discrepancies between the note and the documents appear beside the affected clause.
+Word revision XML establishes the actual amendments and the before-and-after wording. When the input manifest references both Word markup and a tracker, Verity compares them and flags discrepancies. Brightwater uses its tracker in both fresh and saved reviews. The original cover note stays visible. Material discrepancies between the note and the documents appear beside the affected clause.
 
 Docling extracts text from PDFs and images and uses OCR for scans. Source links take counsel to the original Word file, the cited PDF page, the image, or the relevant registry or policy passage. Missing or partial evidence stays visible. A prior concession needs evidence of merchant group, whether the agreement is still in force and whether the proposed scope is the same or narrower.
 

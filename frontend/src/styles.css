@@ -1088,10 +1088,6 @@ tbody tr:last-child td {
   margin-top: 24px;
   padding-top: 20px;
 }
-.input-empty {
-  color: var(--color-text-secondary);
-  margin-top: 16px;
-}
 .input-files {
   list-style: none;
   padding: 0;

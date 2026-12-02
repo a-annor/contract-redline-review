@@ -26,7 +26,7 @@ class UploadTooLarge(MultiPartException):
     pass
 
 
-async def read_upload_form(request: Request, *, require_markup: bool) -> FormData:
+async def read_upload_form(request: Request, *, allow_markup: bool) -> FormData:
     # The custom header requires a cross-origin browser request to preflight.
     if request.headers.get('x-verity-upload') != '1':
         raise HTTPException(403, 'Submit files from the upload documents page.')
@@ -42,7 +42,7 @@ async def read_upload_form(request: Request, *, require_markup: bool) -> FormDat
             yield chunk
 
     try:
-        return await MultiPartParser(request.headers, bounded_body(), max_files=MAX_FILES + int(require_markup),
+        return await MultiPartParser(request.headers, bounded_body(), max_files=MAX_FILES + int(allow_markup),
                                      max_fields=3, max_part_size=1024).parse()
     except UploadTooLarge:
         raise HTTPException(413, 'Choose files totalling 30 MB or less.') from None

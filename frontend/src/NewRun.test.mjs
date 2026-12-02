@@ -19,7 +19,10 @@ before(async () => {
 });
 after(async () => server?.close());
 
-const matter = { matter_id: "example", merchant: { legal_name: "Example Merchant" }, deal: {}, documents: [] };
+const matter = {
+  matter_id: "example", merchant: { legal_name: "Example Merchant" }, deal: {}, documents: [],
+  redlines: [{ redline_id: "example-1", clause_ref: "9", original_text: "Thirty days.", proposed_text: "Sixty days." }],
+};
 
 test("new run offers one upload path and preserves an editable title", () => {
   const html = renderToStaticMarkup(createElement(NewRunDialog, {
@@ -32,13 +35,25 @@ test("new run offers one upload path and preserves an editable title", () => {
   assert.doesNotMatch(html, /Use demo documents|: review/);
 });
 
-test("upload page requires markup and keeps supporting documents optional", () => {
+test("upload page starts without files when the redline tracker is available", () => {
   const html = renderToStaticMarkup(createElement(UploadDocumentsPage, {
     matter, markup: null, files: [], busy: false, setMarkup() {}, setFiles() {}, back() {}, async start() {},
   }));
   assert.match(html, /Upload documents/);
-  assert.match(html, /Required\. One DOCX with tracked changes/);
-  assert.match(html, /Optional\. PDF, DOCX, PNG or JPEG/);
-  assert.match(html, /disabled=""[^>]*>.*?Start review/s);
-  assert.doesNotMatch(html, /Demo documents|Redlines from deal registry/);
+  assert.match(html, />Markup \(optional\)</);
+  assert.match(html, /One DOCX with tracked changes/);
+  assert.match(html, />Supporting documents \(optional\)</);
+  assert.match(html, /PDF, DOCX, PNG or JPEG/);
+  assert.match(html, /class="new-run-actions"><button class="button primary">/);
+  assert.doesNotMatch(html, /Required\./);
+  assert.doesNotMatch(html, /No supporting documents have been added/);
+});
+
+test("upload page waits for markup when there are no tracker redlines", () => {
+  const html = renderToStaticMarkup(createElement(UploadDocumentsPage, {
+    matter: { ...matter, redlines: [] }, markup: null, files: [], busy: false,
+    setMarkup() {}, setFiles() {}, back() {}, async start() {},
+  }));
+  assert.match(html, />Markup</);
+  assert.match(html, /class="new-run-actions"><button class="button primary" disabled="">/);
 });
