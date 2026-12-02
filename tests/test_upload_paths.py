@@ -31,6 +31,11 @@ def registry(api, monkeypatch):
     (settings.root / 'matters.json').write_text(json.dumps([matter]))
     jobs = []
     monkeypatch.setattr(app.state.worker, 'submit', lambda *args: jobs.append(args))
+
+    def no_model(*args, **kwargs):
+        raise ModelError('Model disabled for this test.', 'needs_configuration')
+
+    monkeypatch.setattr('backend.app.model_client.generate', no_model)
     return client, app, settings, matter, jobs
 
 
@@ -63,13 +68,9 @@ def tracked_markup(tmp_path):
 
 
 @pytest.mark.parametrize('support', [None, 'clean', 'tracked'])
-def test_uploaded_markup_drives_review_with_optional_support(registry, tracked_markup, monkeypatch, tmp_path, support):
+def test_uploaded_markup_drives_review_with_optional_support(registry, tracked_markup, tmp_path, support):
     client, app, _, matter, jobs = registry
 
-    def no_model(*args, **kwargs):
-        raise ModelError('Model disabled for this test.', 'needs_configuration')
-
-    monkeypatch.setattr('backend.app.model_client.generate', no_model)
     markup = tracked_markup('Current markup.docx', '12.1')
     files = [('markup', markup)]
     if support == 'clean':
@@ -111,8 +112,39 @@ def test_uploaded_markup_drives_review_with_optional_support(registry, tracked_m
         assert any(expected in text for text in evidence)
 
 
+@pytest.mark.parametrize('with_support', [False, True])
+def test_browser_review_uses_registry_tracker_without_markup(registry, tracked_markup, with_support):
+    client, app, settings, matter, jobs = registry
+    # A browser FormData request is multipart even when it only contains text fields.
+    fields = [('title', (None, 'Tracker review')), ('matter_id', (None, matter['matter_id'])),
+              ('actor_id', (None, 'counsel-demo'))]
+    if with_support:
+        fields.append(('files', tracked_markup('Prior agreement.docx', '22.1')))
+    response = client.post('/api/runs/with-documents', headers={'X-Verity-Upload': '1'}, files=fields)
+
+    assert response.status_code == 201, response.text
+    (process, *args), = jobs
+    process(*args)
+    run = app.state.store.get(response.json()['id'])
+    tracker, = matter['redlines']
+    amendment, = run['amendments']
+    assert amendment['clause_ref'] == tracker['clause_ref']
+    assert amendment['proposed_text'] == tracker['proposed_text']
+    evidence = {entry['id']: entry for entry in run['evidence']}
+    assert {evidence[eid]['kind'] for eid in amendment['evidence_ids']} == {'tracker'}
+    assert not run['issues']
+    if with_support:
+        document, = run['matter']['documents']
+        assert document['role'] == 'supporting'
+        assert any(row['kind'] == 'docx' and row['source_id'] == document['document_id']
+                   for row in run['evidence'])
+    else:
+        assert not run['matter']['documents']
+        assert not (settings.state_dir / 'uploads').exists()
+
+
 @pytest.mark.parametrize(('case', 'status', 'message'), [
-    ('missing', 422, 'Choose one tracked-changes Word file'),
+    ('missing', 422, 'Upload a tracked-changes Word file'),
     ('multiple', 422, 'Choose one tracked-changes Word file'),
     ('wrong_format', 415, 'Word (.docx)'),
     ('no_revisions', 422, 'tracked text changes'),
@@ -126,6 +158,8 @@ def test_rejected_document_upload_leaves_no_run_or_files(
     valid = ('markup', tracked_markup('Current.docx', '12.1'))
     files = [valid]
     if case == 'missing':
+        matter['redlines'] = []
+        (settings.root / 'matters.json').write_text(json.dumps([matter]))
         files = [('files', valid[1])]
     elif case == 'multiple':
         files.append(valid)

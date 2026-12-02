@@ -317,7 +317,7 @@ export default function App() {
     setNewRun("documents");
   };
   const startReview = async (selected: NewRunDraft) => {
-    if (startingReview.current || !markup) return;
+    if (startingReview.current) return;
     startingReview.current = true;
     setReviewStarting(true);
     const initiatingSession = sessionToken.current;
@@ -329,7 +329,7 @@ export default function App() {
       };
       const form = new FormData();
       for (const [key, value] of Object.entries(fields)) form.set(key, value);
-      form.set("markup", markup);
+      if (markup) form.set("markup", markup);
       for (const file of supportingFiles) form.append("files", file);
       const created = await request<RunDetail>("/runs/with-documents", {
         method: "POST",

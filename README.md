@@ -37,10 +37,10 @@ REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 Open `.env` in a text editor and paste your key after `OPENAI_API_KEY=`. Start Verity as above if it is closed, then run the review in your browser.
 
 1. Sign in as **Commercial Counsel**, select **New run**, and choose a merchant such as **Velora Travel Group B.V.**
-2. Upload the merchant’s tracked-changes Word document under **Markup**. For Velora, use [M-002_Velora_MSA_markup.docx](data/M-002_Velora_MSA_markup.docx). You can also add the provider terms PDF and the email screenshot for matter `M-002` from `data/` under **Supporting documents**.
+2. If you have the merchant’s tracked-changes Word document, upload it under **Markup**. For Velora, use [M-002_Velora_MSA_markup.docx](data/M-002_Velora_MSA_markup.docx). You can also add the provider terms PDF and the email screenshot for matter `M-002` from `data/` under **Supporting documents**. For Brightwater, leave the uploads blank to use its redline tracker.
 3. Select **Start review**. When the review is ready, inspect the assessments and citations, open the required documents and confirm each clause or record an override. Accept or edit the deal summary and save the review.
 
-Deal facts and the associated merchant cover note come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
+The selected registry record supplies the deal facts, merchant cover note and redline tracker. An uploaded markup takes precedence over the tracker. Supporting PDFs, DOCX files, PNGs and JPEGs are optional.
 
 ### Model settings
 
