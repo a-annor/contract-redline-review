@@ -44,10 +44,6 @@ export function InconclusiveDecision({
           </button>
         ))}
       </div>
-      <p className="form-hint">
-        The available actions follow the playbook. Non-negotiable terms cannot
-        be waived.
-      </p>
       <div className="form-field">
         <label htmlFor="inconclusive-comment">Comment (mandatory)</label>
         <textarea

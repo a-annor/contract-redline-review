@@ -135,8 +135,10 @@ def next_step(run):
 
 def _negotiation_reasons(actions):
     blockers = [(clause, action) for clause, action in actions if action in {'counter', 'reject'}]
-    blockers.sort(key=lambda item: (not item[0]['assessment'].get('hard_line'),
-                                     item[0]['assessment'].get('materiality') != 'high'))
+    blockers.sort(key=lambda item: not (
+        item[0]['assessment'].get('hard_line') or
+        item[0]['assessment'].get('classification') == 'non_negotiable'
+    ))
     reasons = []
     for clause, action in blockers[:2]:
         amendment, assessment = clause['amendment'], clause['assessment']

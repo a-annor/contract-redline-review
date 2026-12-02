@@ -36,6 +36,14 @@ const processing = [
   "validating",
   "summarizing",
 ];
+
+function clausePriority(clause: Clause): number {
+  const assessment = clause.assessment;
+  if (assessment.hard_line || assessment.classification === "non_negotiable")
+    return 0;
+  return clause.inconclusive || assessment.recommendation !== "accept" ? 1 : 2;
+}
+
 export function MatterReview({
   run,
   actor,
@@ -53,15 +61,35 @@ export function MatterReview({
   config: Config | null;
   focusedEscalationId?: string | null;
 }) {
+  const activeSubmissions = run.escalations.filter(
+    (submission) => !submission.stale && submission.version === run.version,
+  );
+  const hasCurrentEscalation = activeSubmissions.length > 0;
+  const previousSubmissionId = run.escalations.find(
+    (submission) =>
+      submission.id === focusedEscalationId &&
+      !activeSubmissions.includes(submission),
+  )?.id;
+  const ordered = useMemo(
+    () => [...run.clauses].sort((a, b) => clausePriority(a) - clausePriority(b)),
+    [run.clauses],
+  );
   const [lifecycle, setLifecycle] = useState<"negotiated" | "signed" | null>(
     null,
   );
-  const [tab, setTab] = useState("review");
+  const [tab, setTab] = useState(previousSubmissionId ? "history" : "review");
   const processingTab = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (focusedEscalationId) setTab("review");
-  }, [focusedEscalationId]);
-  const [clauseId, setClauseId] = useState(run.clauses[0]?.amendment.id ?? "");
+    if (focusedEscalationId) setTab(previousSubmissionId ? "history" : "review");
+  }, [focusedEscalationId, previousSubmissionId]);
+  useEffect(() => {
+    if (tab === "history" && previousSubmissionId) {
+      document
+        .getElementById(`escalation-${previousSubmissionId}`)
+        ?.scrollIntoView({ block: "start" });
+    }
+  }, [tab, previousSubmissionId]);
+  const [clauseId, setClauseId] = useState(ordered[0]?.amendment.id ?? "");
   const [evidence, setEvidence] = useState<{
     item: Evidence;
     quote?: string;
@@ -132,18 +160,9 @@ export function MatterReview({
   const closeOverride = useCallback(() => setOverride(null), []);
   const closeIssue = useCallback(() => setIssue(null), []);
   useEffect(() => {
-    if (!run.clauses.some((item) => item.amendment.id === clauseId))
-      setClauseId(run.clauses[0]?.amendment.id ?? "");
-  }, [run.clauses, clauseId]);
-  const ordered = useMemo(
-    () =>
-      [...run.clauses].sort(
-        (a, b) =>
-          ({ high: 0, medium: 1, low: 2 })[a.assessment.materiality] -
-          { high: 0, medium: 1, low: 2 }[b.assessment.materiality],
-      ),
-    [run.clauses],
-  );
+    if (!ordered.some((item) => item.amendment.id === clauseId))
+      setClauseId(ordered[0]?.amendment.id ?? "");
+  }, [ordered, clauseId]);
   const visibleEvents = [...run.events]
     .reverse()
     .filter((event) =>
@@ -244,9 +263,10 @@ export function MatterReview({
       ? "signed"
       : "negotiated";
   const escalations =
-    tab === "review" && (run.can_submit || run.escalations.length > 0) ? (
+    tab === "review" && (run.can_submit || hasCurrentEscalation) ? (
       <Escalations
         run={run}
+        submissions={activeSubmissions}
         focusedEscalationId={focusedEscalationId}
         openClause={openClause}
         actor={actor}
@@ -300,7 +320,6 @@ export function MatterReview({
         showEvidence={showEvidence}
         showDocument={showDocument}
         recordEvidenceView={recordEvidenceView}
-        viewedEvidenceIds={actorViews}
       />
       {error && <ErrorBanner message={error} close={() => setError("")} />}
       {notice && (
@@ -536,18 +555,16 @@ export function MatterReview({
             </Empty>
           </div>
         ))}
-      {isCounsel && escalations}
       <div className="matter-recommendations" hidden={tab !== "review"}>
         <OverallAssessment
           key={`${run.id}:${run.version}`}
           run={run}
           isCounsel={isCounsel}
+          hasCurrentEscalation={hasCurrentEscalation}
+          counselEscalations={isCounsel ? escalations : null}
           busy={busy}
           saveSummary={(text, nextStep) => {
-            const signOffCount = run.escalations
-              .filter(
-                (packet) => !packet.stale && packet.version === run.version,
-              )
+            const signOffCount = activeSubmissions
               .flatMap((packet) => packet.clauses)
               .reduce(
                 (count, clause) => count + Object.keys(clause.decisions).length,
@@ -598,7 +615,16 @@ export function MatterReview({
                         description: eventDescription(event.detail, run),
                       };
                 return (
-                  <div className="event" key={event.id}>
+                  <div
+                    className="event"
+                    key={event.id}
+                    id={
+                      event.action === "escalation_submitted" &&
+                      typeof event.detail === "string"
+                        ? `escalation-${event.detail}`
+                        : undefined
+                    }
+                  >
                     <div className="event-marker">
                       <Icon
                         name={
@@ -714,10 +740,7 @@ export function MatterReview({
       {override && (
         <OverrideDialog
           clause={override}
-          hasCurrentEscalation={run.escalations.some(
-            (submission) =>
-              !submission.stale && submission.version === run.version,
-          )}
+          hasCurrentEscalation={hasCurrentEscalation}
           busy={busy}
           close={closeOverride}
           save={async (values) => {

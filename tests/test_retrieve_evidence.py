@@ -149,7 +149,7 @@ def test_assessment_checks_quotes_against_selected_source_ids(tmp_path, monkeypa
     ), [source('unused-tracker', 'tracker', 'tracker', 'Tracker clause 4.1', duplicate_quote)])
     general_rules = next(item for item in context['evidence'] if item['locator'] == 'General rules')
     assessment = {
-        'amendment_id': 'amendment', 'actual_change': 'Changes shall to will.', 'materiality': 'low',
+        'amendment_id': 'amendment', 'actual_change': 'Changes shall to will.',
         'classification': 'within_standard', 'recommendation': 'accept',
         'recommendation_reason': {'text': 'The settlement obligation stays the same.',
                                   'citations': [{'evidence_id': 'markup-change'}]},
@@ -228,7 +228,7 @@ def test_assessment_resolves_short_ids_and_keeps_cover_note_as_context(tmp_path,
         assert any(item.get('text') == note['text'] for item in payload['evidence'])
         return {'clauses': [{
             'amendment_id': 'price', 'actual_change': 'Changes shall to will.',
-            'classification': 'within_standard', 'recommendation': 'accept', 'materiality': 'low',
+            'classification': 'within_standard', 'recommendation': 'accept',
             'recommendation_reason': {'text': 'The fee obligation stays the same.',
                                       'citations': [{'evidence_id': amendment_id}]},
             'rationale': 'The obligation remains the same.', 'policy_refs': ['G1'],
@@ -256,7 +256,7 @@ def test_only_matching_scoped_rule_resolves_omitted_fallback(tmp_path, monkeypat
     def generate(*args, payload, **kwargs):
         return {'clauses': [{
             'amendment_id': 'amendment', 'actual_change': 'Makes the term mutual.',
-            'classification': 'within_fallback', 'recommendation': 'accept', 'materiality': 'low',
+            'classification': 'within_fallback', 'recommendation': 'accept',
             'recommendation_reason': {
                 'text': 'The proposed confidentiality obligation is mutual.',
                 'citations': [{'evidence_id': payload['actual_amendments'][0]['evidence_ids'][0]}],

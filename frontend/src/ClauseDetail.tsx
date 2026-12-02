@@ -50,11 +50,7 @@ export function ClauseDetail({
           <h2>
             Clause {a.clause_ref}: {a.clause_title || "Proposed amendment"}
           </h2>
-          <p>
-            {!run.manual_review &&
-              `${humanize(result.materiality)} materiality`}
-            {changed ? " · User override" : ""}
-          </p>
+          {changed && !clause.inconclusive && <p>User override</p>}
         </div>
       </div>
       <ClauseWording amendment={a} run={run} showEvidence={showEvidence} />

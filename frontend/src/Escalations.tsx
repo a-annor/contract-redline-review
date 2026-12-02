@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
 import type { Actor, Escalation, EscalationClause, RunDetail } from "./types";
 import type { Mutate } from "./api";
+import { hasClauseOverride } from "./ClauseAssessment";
 import { EvidenceDocuments, InlineCitations } from "./ClauseEvidence";
-import { policyPassage } from "./citations";
 import { DecisionDialog, ReviewConfirmationDialog } from "./ReviewDialogs";
 import { Icon, Pill, humanize, roleNames } from "./ui";
 
@@ -18,6 +18,7 @@ function decisionOutcome(decision: string) {
 
 export function Escalations({
   run,
+  submissions,
   actor,
   busy,
   mutate,
@@ -28,6 +29,7 @@ export function Escalations({
   openClause,
 }: {
   run: RunDetail;
+  submissions: Escalation[];
   actor: Actor;
   busy: boolean;
   mutate: Mutate;
@@ -52,15 +54,15 @@ export function Escalations({
   const closeSubmit = useCallback(() => {
     if (!busy) setConfirmSubmit(false);
   }, [busy]);
-  const canSubmit = actor.role === "CC" && run.can_submit;
-  const isCurrent = (submission: Escalation) =>
-    !submission.stale && submission.version === run.version;
+  const isCounsel = actor.role === "CC";
+  const canSubmit = isCounsel && run.can_submit;
   return (
     <>
       {canSubmit && (
         <div className="review-banner">
           <h3>Escalation ready to submit</h3>
           <button
+            type="button"
             className="button primary"
             disabled={busy}
             onClick={() => setConfirmSubmit(true)}
@@ -70,25 +72,19 @@ export function Escalations({
           </button>
         </div>
       )}
-      {[...run.escalations].reverse().map((submission) => (
+      {[...submissions].reverse().map((submission) => (
         <div
-          className="panel escalation-card"
+          className={isCounsel ? "context-section" : "panel escalation-card"}
           key={submission.id}
           id={`escalation-${submission.id}`}
         >
-          <div className="escalation-head">
-            <h2>
-              {isCurrent(submission)
-                ? "Escalation request"
-                : "Superseded terms"}
-            </h2>
-            <Pill
-              value={isCurrent(submission) ? "escalate" : "review_required"}
-            >
-              {isCurrent(submission) ? "Submitted" : "Superseded"}
-            </Pill>
-          </div>
-          {actor.role === "CC" &&
+          {!isCounsel && (
+            <div className="escalation-head">
+              <h2>Escalation request</h2>
+              <Pill value="escalate">Submitted</Pill>
+            </div>
+          )}
+          {isCounsel &&
             submission.review_decision?.reason &&
             !submission.clauses.some((clause) => clause.counsel_comment) && (
               <div className="context-section">
@@ -122,18 +118,25 @@ export function Escalations({
                     source.text.replace(/\s+/g, " ").includes(terms),
                 )
               : undefined;
-            const note = clause.counsel_comment ?? clause.rationale;
-            const policyRefs =
-              note.match(/\b(?:PB-\d+|G\d+)\b/g) ??
-              clause.assessment?.policy_refs ??
-              [];
-            const policyBasis = policyRefs.flatMap((rule) => {
-              const source = policyPassage(citedSources, rule);
-              return source ? [{ evidence_id: source.id, quote: rule }] : [];
-            });
-            const current = isCurrent(submission);
+            const currentClause = run.clauses.find(
+              (item) => item.amendment.id === clause.amendment_id,
+            );
+            const commentInRecommendations =
+              currentClause &&
+              hasClauseOverride(currentClause) &&
+              currentClause.counsel_comment === clause.counsel_comment;
+            const clauseLabel = currentClause ? (
+              <button
+                type="button"
+                className="text-button clause-decision-link"
+                onClick={() => openClause(clause.amendment_id)}
+              >
+                Clause {clause.clause_ref}
+              </button>
+            ) : (
+              <>Clause {clause.clause_ref}</>
+            );
             const assigned =
-              current &&
               clause.roles.includes(actor.role) &&
               !clause.decisions[actor.role] &&
               actor.id !== submission.submitted_by;
@@ -143,58 +146,19 @@ export function Escalations({
             );
             const evidenceHintId = `escalation-evidence-${submission.id}-${clause.amendment_id}`;
             return (
-              <div className="context-section" key={clause.amendment_id}>
-                <h3>
-                  {current &&
-                  run.clauses.some(
-                    (item) => item.amendment.id === clause.amendment_id,
-                  ) ? (
-                    <button
-                      type="button"
-                      className="text-button clause-decision-link"
-                      onClick={() => openClause(clause.amendment_id)}
-                    >
-                      Clause {clause.clause_ref}
-                    </button>
-                  ) : (
-                    <>Clause {clause.clause_ref}</>
-                  )}
-                </h3>
-                {actor.role === "CC" && (
+              <div
+                className={isCounsel ? undefined : "context-section"}
+                key={clause.amendment_id}
+              >
+                {!isCounsel && <h3>{clauseLabel}</h3>}
+                {isCounsel && (
                   <>
-                    <p>
-                      <strong>Submitted wording</strong>
-                    </p>
-                    <p className="clause-text">
-                      {clause.terms}
-                      {termsSource && (
-                        <InlineCitations
-                          run={run}
-                          citations={[
-                            {
-                              evidence_id: termsSource.id,
-                              quote: clause.terms,
-                            },
-                          ]}
-                          showEvidence={showEvidence}
-                        />
-                      )}
-                    </p>
-                    <p className="escalation-reason-label">
-                      <strong>
-                        {clause.counsel_comment
-                          ? "Commercial Counsel’s comment"
-                          : "Escalation rationale"}
-                      </strong>
-                    </p>
-                    <p className="clause-text">
-                      {note}
-                      <InlineCitations
-                        run={run}
-                        citations={policyBasis}
-                        showEvidence={showEvidence}
-                      />
-                    </p>
+                    {clause.counsel_comment && !commentInRecommendations && (
+                      <p className="clause-text">
+                        <strong>Commercial comment:</strong>{" "}
+                        {clause.counsel_comment}
+                      </p>
+                    )}
                     <EvidenceDocuments
                       run={run}
                       evidenceIds={requiredEvidenceIds}
@@ -203,18 +167,30 @@ export function Escalations({
                     />
                   </>
                 )}
-                <div>
-                  {clause.roles.map((role) => (
-                    <span className="role-chip" key={role}>
-                      {roleNames[role] ?? role}:{" "}
-                      {clause.decisions[role]
-                        ? decisionOutcome(clause.decisions[role].decision)
-                        : current
-                          ? "Needs review"
-                          : "No decision recorded"}
-                    </span>
-                  ))}
-                </div>
+                {!isCounsel && (
+                  <div>
+                    <p className="clause-text">
+                      <strong>Submitted wording:</strong> {clause.terms}
+                      {termsSource && (
+                        <InlineCitations
+                          run={run}
+                          citations={[
+                            { evidence_id: termsSource.id, quote: clause.terms },
+                          ]}
+                          showEvidence={showEvidence}
+                        />
+                      )}
+                    </p>
+                    {clause.roles.map((role) => (
+                      <span className="role-chip" key={role}>
+                        {roleNames[role] ?? role}:{" "}
+                        {clause.decisions[role]
+                          ? decisionOutcome(clause.decisions[role].decision)
+                          : "Needs review"}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {Object.entries(clause.decisions).map(([role, value]) => (
                   <p className="source-note" key={role}>
                     {roleNames[role] ?? role} ·{" "}

@@ -79,7 +79,7 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
   assert.match(table, />Inconclusive<\/span><\/td><td><\/td>/);
   assert.match(table, /Awaiting counsel/);
   const overall = renderToStaticMarkup(createElement(OverallAssessment, {
-    run: pendingRun, isCounsel: true, openClause() {}, showEvidence() {},
+    run: pendingRun, isCounsel: true, hasCurrentEscalation: false, openClause() {}, showEvidence() {},
     async saveSummary() {}, async completeReview() {},
   }));
   assert.match(overall, /Next step: Pending counsel review/);
@@ -91,7 +91,7 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
       progress: { confirmed: 1, total: 1 },
       next_step_reason: "Clause 15.2 needs General Counsel sign-off. Reject clause 1.5 because it narrows the indemnity.",
     },
-    isCounsel: true, openClause() {}, showEvidence() {},
+    isCounsel: true, hasCurrentEscalation: false, openClause() {}, showEvidence() {},
     async saveSummary() {}, async completeReview() {},
   }));
   assert.match(reviewed, /class="assessment-copy">Clause 15\.2 needs General Counsel sign-off\.<\/p>/);

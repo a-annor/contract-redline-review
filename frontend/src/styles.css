@@ -975,7 +975,6 @@ tbody tr:last-child td {
   font-size: var(--text-body);
   color: var(--color-text-secondary);
 }
-.escalation-reason-label,
 .escalation-card .clause-evidence,
 .escalation-decision-action {
   margin-top: 12px;

@@ -79,7 +79,7 @@ def ready_run(store, *, action='accept', classification='within_standard', roles
     amendment = Amendment(id='new-amendment', clause_ref='99.1', original_text='Original wording.',
                           proposed_text='Proposed wording.', evidence_ids=[source['id']]).model_dump()
     assessment = ClauseAssessment(amendment_id=amendment['id'], actual_change='Synthetic control fixture',
-        materiality='high', classification=classification, recommendation=action,
+        classification=classification, recommendation=action,
         recommendation_reason={
             'text': 'The proposed wording fits the fixture policy.',
             'citations': [{'evidence_id': source['id'], 'quote': 'Proposed wording.'}],

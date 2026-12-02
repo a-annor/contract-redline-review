@@ -8,7 +8,7 @@ from run import automatic_checks, reevaluate_saved
 
 def fixture():
     assessment = {
-        'amendment_id': 'change', 'actual_change': 'Changes a term.', 'materiality': 'low',
+        'amendment_id': 'change', 'actual_change': 'Changes a term.',
         'classification': 'within_standard', 'recommendation': 'accept',
         'rationale': 'The agreement uses this wording.',
         'citations': [{'evidence_id': 'wording', 'quote': 'Original term.'},

@@ -27,7 +27,7 @@ def begin(run):
     run['clauses'] = []
     for amendment in run['amendments']:
         empty = ClauseAssessment(
-            amendment_id=amendment['id'], actual_change='', materiality='medium',
+            amendment_id=amendment['id'], actual_change='',
             classification=None, recommendation=None, rationale='',
             uncertainty=['The AI assessment is inconclusive.'],
             citations=[{'evidence_id': ref, 'quote': evidence[ref]['text']}
