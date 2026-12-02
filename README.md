@@ -66,8 +66,6 @@ To generate fresh reviews and an evaluation workbook for all eight supplied matt
 .venv/bin/python evaluation/run.py
 ```
 
-This uses the configured API key and replaces `var/evaluation/results.json` and `var/evaluation/evaluation.xlsx`. It uses a separate evaluation database and leaves the app’s runs unchanged. To rebuild Excel without model calls, use `.venv/bin/python evaluation/run.py --report-only --input evaluation/results/results.json`. See the [evaluation guide](evaluation/README.md) for what each check means.
-
 ## Setup troubleshooting
 
 | Symptom | What to check |
