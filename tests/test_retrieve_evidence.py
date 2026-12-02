@@ -10,6 +10,7 @@ from backend.app.models import Amendment, Evidence, MatterInput
 from backend.app.policy import policy_catalog, reference_evidence
 from backend.app.skills import retrieve_evidence
 from backend.app.skills.matter_assessment import AssessmentInput, assess_matter
+from tests import assessment_response
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,7 +162,7 @@ def test_assessment_checks_quotes_against_selected_source_ids(tmp_path, monkeypa
 
     def generate(*args, payload, **kwargs):
         observed.update(payload)
-        return {'clauses': [assessment]}, {}
+        return assessment_response([assessment]), {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     configured = Settings(root=tmp_path)
@@ -199,8 +200,12 @@ def test_assessment_reuses_both_word_versions_and_citable_deal_facts(tmp_path, m
 
     def generate(*args, payload, **kwargs):
         observed.update(payload)
-        return {'clauses': [], 'facts': [{'name': 'merchant_name', 'value': 'Example name',
-                           'citations': [{'evidence_id': 'merchant'}]}]}, {}
+        return {'clauses': {'amendment': {
+            'actual_change': 'The proposed version deletes the wording.', 'classification': None,
+            'recommendation': None, 'rationale': 'The supplied wording was removed.',
+            'rationale_citations': [{'evidence_id': 'first'}],
+        }}, 'facts': [{'name': 'merchant_name', 'value': 'Example name',
+                       'citations': [{'evidence_id': 'merchant'}]}]}, {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     result = assess_matter(Settings(root=tmp_path), AssessmentInput.model_validate(
@@ -226,7 +231,7 @@ def test_assessment_resolves_short_ids_and_keeps_cover_note_as_context(tmp_path,
     def generate(*args, payload, **kwargs):
         amendment_id = payload['actual_amendments'][0]['evidence_ids'][0]
         assert any(item.get('text') == note['text'] for item in payload['evidence'])
-        return {'clauses': [{
+        return assessment_response([{
             'amendment_id': 'price', 'actual_change': 'Changes shall to will.',
             'classification': 'within_standard', 'recommendation': 'accept',
             'recommendation_reason': {'text': 'The fee obligation stays the same.',
@@ -235,7 +240,7 @@ def test_assessment_resolves_short_ids_and_keeps_cover_note_as_context(tmp_path,
             'citations': [{'evidence_id': amendment_id}],
             'conditions': [{'description': 'The wording is present.', 'met': True,
                             'evidence_ids': [amendment_id]}],
-        }]}, {}
+        }]), {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     inputs = AssessmentInput.model_validate({**context, 'current_date': '2026-11-04'})
@@ -254,7 +259,7 @@ def test_only_matching_scoped_rule_resolves_omitted_fallback(tmp_path, monkeypat
                           proposed_text='Both parties are bound.', evidence_ids=['markup-change'])
     context = contract_context(amendment, [])
     def generate(*args, payload, **kwargs):
-        return {'clauses': [{
+        return assessment_response([{
             'amendment_id': 'amendment', 'actual_change': 'Makes the term mutual.',
             'classification': 'within_fallback', 'recommendation': 'accept',
             'recommendation_reason': {
@@ -263,7 +268,7 @@ def test_only_matching_scoped_rule_resolves_omitted_fallback(tmp_path, monkeypat
             },
             'rationale': 'G2 permits mutual confidentiality.', 'policy_refs': ['G2'],
             'citations': [{'evidence_id': payload['actual_amendments'][0]['evidence_ids'][0]}],
-        }]}, {}
+        }]), {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     inputs = AssessmentInput.model_validate({**context, 'current_date': '2026-11-04'})

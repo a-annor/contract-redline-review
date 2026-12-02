@@ -10,6 +10,7 @@ from backend.app.config import Settings
 from backend.app.model_client import ModelError
 from backend.app.models import Evidence, ExtractionResult, ProcessingIssue
 from backend.app.store import Store
+from tests import assessment_response
 from tests.test_workflow import ready_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,7 +67,7 @@ def test_missing_key_preserves_extraction_for_retry(review, monkeypatch):
     assert blocked['evidence'] and blocked['amendments']
     assert not blocked['clauses']
     def succeed(*args, task, **kwargs):
-        return (valid if task == 'assessment' else summary()), trace(task)
+        return (assessment_response(**valid) if task == 'assessment' else summary()), trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', succeed)
     pipeline.process_run(settings, store, run_id)
     assert calls == ['extract']
@@ -84,7 +85,7 @@ def test_counsel_acceptance_needs_no_escalation(review, monkeypatch, recommendat
     valid['clauses'][0].update(recommendation=recommendation, approval_roles=roles)
 
     def respond(*args, task, **kwargs):
-        return (valid if task == 'assessment' else summary()), trace(task)
+        return (assessment_response(**valid) if task == 'assessment' else summary()), trace(task)
 
     monkeypatch.setattr('backend.app.model_client.generate', respond)
     pipeline.process_run(settings, store, run_id)
@@ -107,8 +108,8 @@ def test_invalid_assessment_has_one_correction_with_feedback(review, monkeypatch
         if len(requests) == 1:
             bad = deepcopy(valid)
             bad['clauses'][0]['citations'][0]['evidence_id'] = 'unsupported-passage'
-            return bad, trace(task)
-        return valid, trace(task)
+            return assessment_response(**bad), trace(task)
+        return assessment_response(**valid), trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     assert [task for task, _ in requests] == ['assessment','assessment','summary']
@@ -127,7 +128,7 @@ def test_unvalidated_draft_survives_a_failed_correction_without_becoming_reviewa
         assert task == 'assessment'
         if payload['validation_feedback']:
             raise ModelError('Provider asked us to retry later.', 'rate_limited')
-        return candidate, trace(task)
+        return assessment_response(**candidate), trace(task)
 
     monkeypatch.setattr('backend.app.model_client.generate', respond)
     pipeline.process_run(settings, store, run_id)
@@ -196,10 +197,11 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
 
     resuming = False
 
-    def respond(*args, task, payload, **kwargs):
+    def respond(*args, task, payload, schema, **kwargs):
         if task == 'summary':
             return summary(), trace(task)
         ids = [amendment['id'] for amendment in payload['actual_amendments']]
+        assert schema['properties']['clauses']['required'] == ids
         requests.append(ids)
         assert payload['assessment_scope'] == 'batch'
         if ids == ['separate'] and outcome in {'rate_limited', 'model_changed'} and not resuming:
@@ -221,7 +223,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
         if outcome == 'review_required':
             facts = [{'name': 'order_form_exists', 'value': 'false' if ids == ['separate'] else 'true',
                       'citations': clauses[0]['citations'][:1]}]
-        return {'clauses': clauses, 'facts': facts}, trace(task)
+        return assessment_response(clauses, facts=facts), trace(task)
 
     monkeypatch.setattr(model_client, 'generate', respond)
     pipeline.process_run(settings, store, run_id)
@@ -302,7 +304,7 @@ def test_oversized_required_pdf_is_read_by_section_before_assessment(review, mon
         clause.update(classification='non_negotiable', recommendation='reject', policy_refs=['G6', 'PB-09'])
         if outcome != 'uncited':
             clause['citations'].append({'evidence_id': finding['evidence_ids'][0]})
-        return {'clauses': [clause]}, trace(task)
+        return assessment_response([clause]), trace(task)
 
     monkeypatch.setenv('LLM_MODEL', 'gpt-6.2-sol')
     monkeypatch.setenv('ASSESSMENT_INPUT_TOKEN_BUDGET', '4')
@@ -337,7 +339,7 @@ def test_summary_shares_retry_budget_and_retains_successful_assessment(review, m
     def respond(*args, task, **kwargs):
         tasks.append(task)
         if task == 'assessment':
-            return valid, trace(task)
+            return assessment_response(**valid), trace(task)
         if tasks.count('summary') == 1:
             raise ModelError('Synthetic temporary rate limit', 'rate_limited', retry_delay=3)
         return {'text': None}, trace(task)
@@ -357,7 +359,7 @@ def test_summary_correction_names_the_required_fields(review, monkeypatch):
 
     def respond(*args, task, payload, **kwargs):
         if task == 'assessment':
-            return valid, trace(task)
+            return assessment_response(**valid), trace(task)
         feedback.append(payload.get('validation_feedback'))
         if len(feedback) == 1:
             return {'summary': 'Unstructured summary.'}, trace(task)
@@ -399,7 +401,7 @@ def test_two_temporary_retries_back_off_and_stop_at_three_calls(
     ]
 
 
-@pytest.mark.parametrize('failure', ['schema', 'malformed_json', 'invalid_citations'])
+@pytest.mark.parametrize('failure', ['schema', 'malformed_json', 'invalid_citations', 'omitted_amendment'])
 def test_repeated_invalid_assessment_never_becomes_ready(review, monkeypatch, failure):
     settings, store, run_id, valid, _ = review
     tasks = []
@@ -409,9 +411,11 @@ def test_repeated_invalid_assessment_never_becomes_ready(review, monkeypatch, fa
             raise ModelError('Malformed JSON fixture', 'review_required')
         if failure == 'schema':
             return {'clauses':'wrong type'}, trace(task)
+        if failure == 'omitted_amendment':
+            return {'clauses': {}}, trace(task)
         bad = deepcopy(valid)
         bad['clauses'][0]['citations'][0]['evidence_id'] = 'unsupported-passage'
-        return bad, trace(task)
+        return assessment_response(**bad), trace(task)
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run_id)
     run = store.get(run_id)
@@ -426,7 +430,7 @@ def test_summary_failure_retains_valid_review(review, monkeypatch, failure):
     settings, store, run_id, valid, _ = review
     def generate(*args, task, **kwargs):
         if task == 'assessment':
-            return valid, trace(task)
+            return assessment_response(**valid), trace(task)
         if failure == 'rate_limit':
             raise ModelError('Synthetic quota state', 'rate_limited')
         if failure == 'schema':
@@ -447,7 +451,7 @@ def test_sales_summary_cites_validated_sources_without_inventing_or_duplicating_
     settings, store, run_id, valid, _ = review
     def generate(*args, task, **kwargs):
         if task == 'assessment':
-            return valid, trace(task)
+            return assessment_response(**valid), trace(task)
         result = summary()
         if citation_case == 'empty':
             result['findings'][0]['citations'] = []

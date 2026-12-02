@@ -10,6 +10,7 @@ from backend.app.skills.document_intelligence import extract_matter
 from backend.app.skills.matter_assessment import AssessmentInput, assess_matter
 from backend.app.skills.sales_summary import SummaryInput, draft_sales_update
 from backend.app.store import Store
+from tests import assessment_response
 from tests.test_workflow import ready_run
 
 
@@ -66,7 +67,7 @@ def test_document_intelligence_reports_no_amendments_without_documents_or_tracke
 
 def test_assessment_validates_real_policy_without_store(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {'task': 'assessment'}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {'task': 'assessment'}))
     result = assess_matter(settings, inputs)
     assert result.errors == []
     assert result.output.clauses[0].amendment_id == inputs.amendments[0].id
@@ -83,7 +84,7 @@ def test_assessment_copies_exact_cited_passages_and_ignores_model_quotes(skill_i
 
     def generate(*args, schema, **kwargs):
         assert set(schema['$defs']['PassageSelection']['properties']) == {'evidence_id'}
-        return body, {}
+        return assessment_response(**body), {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     result = assess_matter(settings, inputs)
@@ -96,7 +97,7 @@ def test_assessment_copies_exact_cited_passages_and_ignores_model_quotes(skill_i
 def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
     body['clauses'][0]['citations'][0]['evidence_id'] = 'unprovided-source'
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     result = assess_matter(settings, inputs)
     assert result.output is not None
     assert any('Unknown or unreadable evidence ID unprovided-source' in error for error in result.errors)
@@ -106,7 +107,7 @@ def test_assessment_rejects_unsupported_sources(skill_inputs, monkeypatch):
 def test_assessment_attaches_current_markup_without_a_model_citation(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
     body['clauses'][0]['citations'] = []
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     result = assess_matter(settings, inputs)
     assert result.errors == []
     assert result.output.clauses[0].citations[0].evidence_id == 'fixture-source'
@@ -127,7 +128,7 @@ def test_findings_resolve_their_own_sources_and_keep_exact_text(skill_inputs, mo
             {'text': 'The signed renewal is missing; obtain it to establish the term.', 'citations': []},
         ]
         body['clauses'][0].update(recommendation=None, classification=None)
-        return body, {}
+        return assessment_response(**body), {}
 
     monkeypatch.setattr(model_client, 'generate', generate)
     result = assess_matter(settings, inputs)
@@ -145,7 +146,7 @@ def test_cross_document_finding_requires_a_known_source(skill_inputs, monkeypatc
     body['clauses'][0]['cross_document_flags'] = [
         {'text': 'A supporting provision conflicts.', 'citations': [{'evidence_id': 'not-supplied'}]},
     ]
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     errors = assess_matter(settings, inputs).errors
     assert any('Unknown or unreadable evidence ID' in error for error in errors)
     assert any('each cross-document finding' in error for error in errors)
@@ -166,7 +167,7 @@ def test_reasoning_and_finding_sources_stay_separate_with_complete_review_eviden
         'text': 'The notice obligation needs separate consideration.',
         'citations': [{'evidence_id': 'notice-source'}],
     }]
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     result = assess_matter(settings, inputs)
     assert result.errors == []
     clause = result.output.clauses[0]
@@ -186,14 +187,14 @@ def test_reasoning_and_finding_sources_stay_separate_with_complete_review_eviden
 def test_assessment_requires_a_short_reason_with_known_sources(skill_inputs, monkeypatch, reason, error):
     settings, inputs, body = skill_inputs
     body['clauses'][0]['recommendation_reason'] = reason
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     assert any(error in message for message in assess_matter(settings, inputs).errors)
 
 
 def test_reasoning_cannot_reference_a_passage_outside_the_supplied_evidence(skill_inputs, monkeypatch):
     settings, inputs, body = skill_inputs
     body['clauses'][0]['rationale_citations'] = [{'evidence_id': 'unknown-reasoning-source'}]
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     result = assess_matter(settings, inputs)
     assert any('Unknown or unreadable evidence ID unknown-reasoning-source' in error for error in result.errors)
 
@@ -206,7 +207,7 @@ def test_g4_assessment_requires_all_three_cited_checks(skill_inputs, monkeypatch
     clause = body['clauses'][0]
     clause.update(classification='within_fallback', fallback_id='G4', policy_refs=['G4'],
                   citations=[{'evidence_id': source.id}])
-    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (assessment_response(**body), {}))
     assert any('three separately cited conditions' in error for error in assess_matter(settings, inputs).errors)
     clause['conditions'] = [
         {'description': check, 'prior_concession_check': check, 'met': True, 'evidence_ids': [source.id]}
@@ -220,11 +221,42 @@ def test_assessment_requests_only_clause_reviews_and_facts(skill_inputs, monkeyp
     def generate(*args, schema, instructions, **kwargs):
         assert set(schema['properties']) == {'clauses', 'facts'}
         assert 'cover_note_findings' not in instructions
-        return body, {}
+        return assessment_response(**body), {}
     monkeypatch.setattr(model_client, 'generate', generate)
     result = assess_matter(settings, inputs)
     assert result.errors == []
     assert set(result.output.model_dump()) == {'clauses', 'facts'}
+
+
+def test_assessment_requires_one_slot_per_amendment_even_when_clause_numbers_match(skill_inputs, monkeypatch):
+    settings, inputs, body = skill_inputs
+    first, = inputs.amendments
+    second = first.model_copy(update={'id': 'second-amendment'})
+    inputs.amendments.append(second)
+    response = assessment_response(**body)
+
+    def generate(*args, schema, **kwargs):
+        slots = schema['properties']['clauses']
+        assert slots['required'] == [first.id, second.id]
+        assert list(slots['properties']) == slots['required']
+        assert slots['additionalProperties'] is False
+        assert 'amendment_id' not in schema['$defs']['ClauseSelection']['properties']
+        return response, {}
+
+    monkeypatch.setattr(model_client, 'generate', generate)
+    first_answer = response['clauses'][first.id]
+    response['clauses']['unexpected'] = first_answer
+    rejected = assess_matter(settings, inputs)
+    assert rejected.output is None
+    assert f'Missing assessments for {second.clause_ref} ({second.id}).' in rejected.errors
+    assert 'Remove unexpected amendment IDs unexpected.' in rejected.errors
+
+    # Response order is independent of which amendment each answer belongs to.
+    response['clauses'] = {second.id: {**first_answer, 'actual_change': 'Second edit.'}, first.id: first_answer}
+    result = assess_matter(settings, inputs, feedback=rejected.errors)
+    assert result.errors == []
+    assert [clause.amendment_id for clause in result.output.clauses] == [first.id, second.id]
+    assert result.output.clauses[1].actual_change == 'Second edit.'
 
 
 def test_assessment_schema_failure_is_reviewable(skill_inputs, monkeypatch):
@@ -264,7 +296,7 @@ def test_caller_can_correct_assessment_with_feedback_in_one_attempt_per_call(ski
     calls = []
     def generate(*args, payload, **kwargs):
         calls.append(deepcopy(payload))
-        return (invalid if len(calls) == 1 else valid), {}
+        return assessment_response(**(invalid if len(calls) == 1 else valid)), {}
     monkeypatch.setattr(model_client, 'generate', generate)
     first = assess_matter(settings, inputs)
     assert len(calls) == 1
