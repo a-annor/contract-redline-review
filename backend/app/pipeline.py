@@ -131,7 +131,7 @@ def assess_in_batches(settings, store, run, inputs):
         'groups': [[amendment.id for amendment in batch.amendments] for batch in batches],
         'model': [config.get(key) for key in ('provider', 'model', 'assessment_effort')],
         'instructions': load_instructions('matter-assessment'),
-        'schema': AssessmentSelection.model_json_schema(),
+        'schemas': [AssessmentSelection.response_schema(batch.amendments) for batch in batches],
     }
     signature = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     progress = run.get('assessment_progress', {})

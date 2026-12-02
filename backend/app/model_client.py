@@ -127,10 +127,17 @@ def _json_response(text):
     if not text or not text.strip():
         raise ModelError('The model returned no final answer.', 'review_required')
     try:
-        return json.loads(text)
+        return json.loads(text, object_pairs_hook=_unique_object)
     except json.JSONDecodeError:
         raise ModelError('The model returned malformed JSON. Return one complete JSON object.',
                          'review_required') from None
+
+
+def _unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ModelError('The model repeated a JSON field. Return each field exactly once.', 'review_required')
+    return result
 
 
 def generate(settings: Settings, *, instructions: str, payload: dict, schema: dict, task: str):

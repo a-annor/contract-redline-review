@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from .. import model_client
 from ..config import Settings
 from ..extractors.word import without_clause_label
-from ..models import (Amendment, AssessmentOutput, ClauseAssessment, Evidence, Fact,
+from ..models import (Amendment, AssessmentOutput, ClauseAssessmentContent, Evidence, Fact,
                       MatterInput, NonBlankText, ProcessingIssue)
 from ..policy import normalise, policy_catalog, validate_assessment
 
@@ -61,7 +61,7 @@ class RecommendationReasonSelection(FindingSelection):
     citations: list[PassageSelection] = Field(min_length=1, max_length=4)
 
 
-class ClauseSelection(ClauseAssessment):
+class ClauseSelection(ClauseAssessmentContent):
     recommendation_reason: RecommendationReasonSelection | None = None
     citations: list[PassageSelection] = Field(default_factory=list)
     rationale_citations: list[PassageSelection] = Field(default_factory=list, min_length=1)
@@ -73,9 +73,18 @@ class FactSelection(Fact):
     citations: list[PassageSelection] = Field(default_factory=list)
 
 
-class AssessmentSelection(AssessmentOutput):
-    clauses: list[ClauseSelection]
+class AssessmentSelection(BaseModel):
+    clauses: dict[str, ClauseSelection]
     facts: list[FactSelection] = Field(default_factory=list)
+
+    @classmethod
+    def response_schema(cls, amendments: list[Amendment]) -> dict:
+        schema = cls.model_json_schema()
+        properties = {amendment.id: {'$ref': '#/$defs/ClauseSelection'} for amendment in amendments}
+        schema['properties']['clauses'] = {
+            'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False,
+        }
+        return schema
 
 
 def attach_source_text(selection: AssessmentSelection, evidence: list[dict], aliases: dict[str, str],
@@ -94,6 +103,8 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
         return aliases.get(ref.upper(), ref)
 
     data = selection.model_dump(mode='json')
+    selections = data['clauses']
+    data['clauses'] = [{**selections[amendment['id']], 'amendment_id': amendment['id']} for amendment in amendments]
     groups = [(clause, 'citations') for clause in data['clauses']]
     groups.extend((clause, 'rationale_citations') for clause in data['clauses'])
     for clause in data['clauses']:
@@ -208,10 +219,10 @@ def plan_assessment_batches(settings: Settings, inputs: AssessmentInput) -> list
     if allowance is None:
         return [inputs]
     instructions = load_instructions('matter-assessment')
-    schema = AssessmentSelection.model_json_schema()
 
     def size(candidate):
         *_, payload = _assessment_payload(settings, candidate)
+        schema = AssessmentSelection.response_schema(candidate.amendments)
         return model_client.assessment_input_tokens(settings, instructions=instructions, payload=payload, schema=schema)
 
     full_size = size(inputs)
@@ -316,14 +327,24 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
     output = None
     try:
         instructions = load_instructions('matter-assessment')
-        schema = AssessmentSelection.model_json_schema()
+        schema = AssessmentSelection.response_schema(inputs.amendments)
         fit_validation_feedback(settings, payload, instructions, schema)
         body, trace = model_client.generate(
             settings, instructions=instructions, payload=payload, schema=schema, task='assessment')
         trace.update(retrieval_mode=retrieval_mode, evidence_passages=len(evidence),
                      available_passages=len(context['evidence']))
         selection = AssessmentSelection.model_validate(body)
-        for clause in selection.clauses:
+        expected = {amendment.id: amendment.clause_ref for amendment in inputs.amendments}
+        missing = [f'{clause_ref} ({key})' for key, clause_ref in expected.items() if key not in selection.clauses]
+        unexpected = sorted(selection.clauses.keys() - expected.keys())
+        if missing or unexpected:
+            errors = ['Return one assessment under each supplied amendment ID in clauses.']
+            if missing:
+                errors.append('Missing assessments for ' + ', '.join(missing) + '.')
+            if unexpected:
+                errors.append('Remove unexpected amendment IDs ' + ', '.join(unexpected) + '.')
+            return AssessmentAttempt(output=None, errors=errors, trace=trace)
+        for clause in selection.clauses.values():
             if clause.recommendation is None:
                 clause.recommendation_reason = None
             # An ordinary acceptance by Commercial Counsel needs no escalation.

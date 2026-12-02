@@ -100,3 +100,33 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
   assert.match(reviewed, /class="assessment-copy">Clause 15\.2 needs General Counsel sign-off\.<\/p>/);
   assert.match(reviewed, /<summary>More about the next step<\/summary><p class="clause-text">Reject clause 1\.5/);
 });
+
+test("a failed Quillstone assessment offers manual review immediately", async (t) => {
+  const server = await createServer({
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, hmr: false, ws: false },
+    appType: "custom",
+  });
+  t.after(() => server.close());
+  const { MatterReview } = await server.ssrLoadModule("/src/MatterReview.tsx");
+  const saved = JSON.parse(
+    readFileSync(new URL("../../demo/reviews.json", import.meta.url), "utf8"),
+  );
+  const { run } = saved.find(({ run }) => run.matter.matter_id === "M-003");
+  const actor = { id: "counsel-demo", role: "CC", name: "Commercial Counsel" };
+  const markup = renderToStaticMarkup(createElement(MatterReview, {
+    run: {
+      ...run, merchant_name: "Quillstone Games Ltd", matter_status: "failed", status: "review_required",
+      error: "The assessment needs correction: missing amendment.", clauses: [], events: [],
+      next_step: null, next_step_reason: "", review_blockers: [], progress: { confirmed: 0, total: 5 },
+      document_progress: { opened: 0, total: run.documents.length },
+    },
+    actor, actors: [actor], config: null, update() {}, back() {},
+  }));
+  assert.match(markup, /AI review inconclusive\. Your documents are saved\./);
+  assert.match(markup, /Review manually<\/button>/);
+  assert.match(markup, /Try again<\/button>/);
+  assert.match(markup, /Extracted amendments/);
+  assert.match(markup, /Clause 7\.3/);
+});

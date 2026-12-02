@@ -9,6 +9,7 @@ from backend.app.config import Settings
 from backend.app.models import ExtractionResult, MatterInput
 from backend.app.model_client import ModelError
 from backend.app.store import Store
+from tests import assessment_response
 from tests.test_workflow import ready_run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -142,7 +143,7 @@ def test_reassessment_preserves_edited_summary_until_user_reconciles_it(tmp_path
     def generate(*args, task, **kwargs):
         calls.append(task)
         assert task == 'assessment', 'Edited summaries must not be silently regenerated'
-        return {'clauses': [run['clauses'][0]['assessment']]}, {'task': task}
+        return assessment_response([run['clauses'][0]['assessment']]), {'task': task}
     monkeypatch.setattr('backend.app.model_client.generate', generate)
     pipeline.process_run(settings, store, run['id'])
     recovered = store.get(run['id'])
@@ -188,7 +189,7 @@ def test_opening_source_during_model_request_survives_processing_saves(tmp_path,
     settings = settings_for(tmp_path)
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store)
-    valid = {'clauses': [deepcopy(run['clauses'][0]['assessment'])]}
+    valid = assessment_response([deepcopy(run['clauses'][0]['assessment'])])
     run.update(status='queued', clauses=[])
     store.save(run)
     def generate(*args, task, **kwargs):

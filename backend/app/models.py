@@ -118,8 +118,7 @@ class Condition(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     prior_concession_check: Literal['same_group', 'in_force', 'same_or_narrower_scope'] | None = None
 
-class ClauseAssessment(BaseModel):
-    amendment_id: str
+class ClauseAssessmentContent(BaseModel):
     actual_change: str
     classification: Classification | None
     recommendation: Action | None
@@ -139,6 +138,9 @@ class ClauseAssessment(BaseModel):
     hard_line: bool = False
     # Name the relied-on fallback for acceptance or escalation; G4 for precedent.
     fallback_id: str | None = None
+
+class ClauseAssessment(ClauseAssessmentContent):
+    amendment_id: str
 
 class Fact(BaseModel):
     name: str
