@@ -38,7 +38,7 @@ Docling extracts text from PDFs and images and uses OCR for scans. Source links 
 
 | Role | What they see and do |
 |---|---|
-| Commercial Counsel | The work queue, the merchant's original note and each proposed clause with its before-and-after wording, playbook position, evidence and recommended action. Fresh AI assessments show a short cited reason next to the action and fuller reasoning below. Material issues are prioritised and routine amendments remain available for confirmation. |
+| Commercial Counsel | The work queue, the merchant's original note and each proposed clause with its before-and-after wording, playbook position, evidence and recommended action. Fresh AI assessments show a short cited reason next to the action and fuller reasoning below. Non-negotiable changes appear first, followed by inconclusive clauses and recommendations to counter, escalate or reject. |
 | Internal sign-off reviewer | A worklist grouped by submission. Each affected clause retains its own decision and shows the exact submitted terms, counsel's comment and cited evidence. General Counsel works from **Needs review**, **Accepted** and **Declined**. Historical **Returned** records remain readable. |
 | Account Executive | A counsel-approved update covering the current position, material blockers, outstanding approvals and next actions. The AI draft is three to five sentences with sources below it. Counsel can accept it or edit a copy and sends the update themselves. |
 | General Counsel in Overview | Current workload, completed reviews, waiting decisions, escalated matters and average turnaround, with weekly activity and clause classifications. The personal worklist counts submissions. Portfolio decision counts are per submitted clause and required role. |

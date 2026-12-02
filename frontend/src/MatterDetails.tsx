@@ -21,7 +21,6 @@ export function MatterDetails({
   showEvidence: (id: string, quote?: string) => void;
   showDocument: (id: string) => void;
   recordEvidenceView: (id: string, wholeDocument?: boolean) => Promise<void>;
-  viewedEvidenceIds: string[];
 }) {
   const m = run.matter;
   // These review checks belong with the cover note and clause assessments.
@@ -75,10 +74,10 @@ export function MatterDetails({
             className="text-button registry-source-link"
             onClick={() => showDocument(registrySource.id)}
           >
-            From deal registry [{citationNumber(run, registrySource)}]
+            [{citationNumber(run, registrySource)}] Deal registry
           </button>
         ) : (
-          "From deal registry"
+          "Deal registry"
         )}
       </p>
       <div className="detail-grid">

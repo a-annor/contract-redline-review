@@ -30,7 +30,7 @@ def scenario(policy_ref='PB-01', fallback_id='PB-01-B', tier=1, volume=500_000_0
            'evidence': policy + [amendment_evidence],
            'amendments': [{'id': 'amendment-random', 'evidence_ids': ['source-random']}]}
     assessment = ClauseAssessment(amendment_id='amendment-random', actual_change='Synthetic assessment fixture',
-        materiality='high', classification='within_fallback', recommendation='accept',
+        classification='within_fallback', recommendation='accept',
         rationale='Source-linked policy condition test.', policy_refs=[policy_ref], fallback_id=fallback_id,
         citations=[Citation(evidence_id=selected['id'], quote=selected['text'].splitlines()[0]),
                    Citation(evidence_id='source-random', quote='Synthetic changed text.')])

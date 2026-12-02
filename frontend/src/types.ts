@@ -136,7 +136,6 @@ export interface CitedFinding {
 export interface Assessment {
   amendment_id: string;
   actual_change: string;
-  materiality: "high" | "medium" | "low";
   classification:
     | "within_standard"
     | "within_fallback"

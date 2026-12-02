@@ -65,8 +65,11 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
   assert.match(pendingMarkup, /fee-based limb cannot be determined/);
   assert.match(reason ?? "", /inline-citation/);
   assert.doesNotMatch(pendingMarkup, /Draft recommendation|Escalate to<|exceeds the highest fallback floor/);
-  assert.doesNotMatch(pendingMarkup, /Counsel chose to/);
-  assert.match(renderDetail(clause), /Counsel chose to escalate\./);
+  const selectedEscalation = /aria-pressed="true"[^>]*>Escalate<\/button>/;
+  assert.doesNotMatch(pendingMarkup, selectedEscalation);
+  const recordedMarkup = renderDetail(clause);
+  assert.match(recordedMarkup, selectedEscalation);
+  assert.doesNotMatch(recordedMarkup, /Counsel chose to/);
   const pendingRun = {
     ...run, escalations: [], clauses: [pending], reviewed: false,
     progress: { confirmed: 0, total: 1 }, review_blockers: [],
@@ -79,7 +82,7 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
   assert.match(table, />Inconclusive<\/span><\/td><td><\/td>/);
   assert.match(table, /Awaiting counsel/);
   const overall = renderToStaticMarkup(createElement(OverallAssessment, {
-    run: pendingRun, isCounsel: true, openClause() {}, showEvidence() {},
+    run: pendingRun, isCounsel: true, hasCurrentEscalation: false, openClause() {}, showEvidence() {},
     async saveSummary() {}, async completeReview() {},
   }));
   assert.match(overall, /Next step: Pending counsel review/);
@@ -91,7 +94,7 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
       progress: { confirmed: 1, total: 1 },
       next_step_reason: "Clause 15.2 needs General Counsel sign-off. Reject clause 1.5 because it narrows the indemnity.",
     },
-    isCounsel: true, openClause() {}, showEvidence() {},
+    isCounsel: true, hasCurrentEscalation: false, openClause() {}, showEvidence() {},
     async saveSummary() {}, async completeReview() {},
   }));
   assert.match(reviewed, /class="assessment-copy">Clause 15\.2 needs General Counsel sign-off\.<\/p>/);

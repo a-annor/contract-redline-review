@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { ReactNode } from "react";
 import type { ReviewDecisionAction, RunDetail } from "./types";
 import { hasClauseOverride } from "./ClauseAssessment";
 import { ClauseDecisionTable } from "./ClauseDecisionTable";
@@ -37,6 +38,8 @@ export function OverallAssessment({
   completeReview,
   openClause,
   showEvidence,
+  counselEscalations,
+  hasCurrentEscalation,
 }: {
   run: RunDetail;
   isCounsel: boolean;
@@ -52,6 +55,8 @@ export function OverallAssessment({
   ) => Promise<RunDetail>;
   openClause: (id: string) => void;
   showEvidence: (id: string) => void;
+  counselEscalations?: ReactNode;
+  hasCurrentEscalation: boolean;
 }) {
   const [summaryDraft, setSummaryDraft] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState("");
@@ -69,9 +74,6 @@ export function OverallAssessment({
   const allConfirmed =
     hasAssessment && run.progress.confirmed === run.progress.total;
   const action = allConfirmed ? run.next_step : null;
-  const hasCurrentEscalation = run.escalations.some(
-    (submission) => !submission.stale && submission.version === run.version,
-  );
   const savedOverride =
     run.reviewed && !hasCurrentEscalation && recorded?.action !== run.next_step
       ? recorded
@@ -203,18 +205,20 @@ export function OverallAssessment({
               <h4>Changed by Commercial Counsel</h4>
               <ul className="flag-list">
                 {changedClauses.map(
-                  ({ amendment, assessment, original_assessment }) => (
+                  ({ amendment, assessment, counsel_comment }) => (
                     <li key={amendment.id}>
                       <strong>Clause {amendment.clause_ref}.</strong>{" "}
-                      {original_assessment.recommendation !==
-                      assessment.recommendation
-                        ? `Changed from ${humanize(original_assessment.recommendation)} to ${humanize(assessment.recommendation)}.`
-                        : assessment.counter_language &&
-                            original_assessment.counter_language !==
-                              assessment.counter_language
-                          ? "Updated the counter-language."
-                          : "Updated the assessment."}{" "}
-                      {assessment.rationale}
+                      {assessment.recommendation
+                        ? `Updated the assessment to ${humanize(assessment.recommendation)}.`
+                        : "Updated the assessment."}{" "}
+                      {counsel_comment ? (
+                        <>
+                          <strong>Commercial comment:</strong>{" "}
+                          {counsel_comment}
+                        </>
+                      ) : (
+                        assessment.rationale
+                      )}
                     </li>
                   ),
                 )}
@@ -228,6 +232,8 @@ export function OverallAssessment({
               </ul>
             </div>
           )}
+
+          {counselEscalations}
 
           {(isCounsel || run.reviewed) && (
             <div className="context-section">

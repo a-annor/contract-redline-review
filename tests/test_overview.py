@@ -22,7 +22,7 @@ def prepared(store, *, classification='within_standard', action='accept', refs=N
     run = ready_run(store, action=action, classification=classification, roles=roles or [], policy_ref='PB-01')
     run['clauses'][0]['amendment'].update(clause_ref='72.4', clause_title='Synthetic clause')
     for key in ['assessment', 'original_assessment']:
-        run['clauses'][0][key].update(materiality='low', policy_refs=refs or ['PB-01'], approval_roles=roles or [])
+        run['clauses'][0][key].update(policy_refs=refs or ['PB-01'], approval_roles=roles or [])
     store.save(run)
     return run
 

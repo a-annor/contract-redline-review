@@ -121,7 +121,6 @@ class Condition(BaseModel):
 class ClauseAssessment(BaseModel):
     amendment_id: str
     actual_change: str
-    materiality: Literal['high', 'medium', 'low']
     classification: Classification | None
     recommendation: Action | None
     recommendation_reason: CitedFinding | None = None
