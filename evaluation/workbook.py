@@ -10,6 +10,10 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 BLUE = '2468F2'
 PALE_BLUE = 'F0F5FF'
+CHECKER_SOURCE_ERRORS = {
+    'Use only supplied source IDs in evidence_ids.',
+    'Each verdict must refer only to that item’s declared or context passages.',
+}
 
 
 def source_label(source: dict, run: dict) -> tuple[str, str]:
@@ -55,16 +59,22 @@ def references(ids: list[str], run: dict) -> str:
                      for name, locations in documents.items())
 
 
+def review_section(section: str) -> str:
+    return section.replace('cross_document_flags', 'Supporting observation').replace('uncertainty', 'Uncertainty')
+
+
 def result_rows(report: dict) -> tuple[list, list]:
     results, findings = [], []
     for matter in report['matters']:
         run = matter['run']
+        grounding = matter['grounding']
         sources = {source['id']: source for source in run['evidence']}
-        inputs = {item['item_id']: item for item in matter['grounding']['inputs']}
-        comparison_ids = set((matter['grounding'].get('document_reconciliation') or {}).get('source_ids', []))
-        for verdict in matter['grounding']['items']:
+        inputs = {item['item_id']: item for item in grounding['inputs']}
+        comparison_ids = set((grounding.get('document_reconciliation') or {}).get('source_ids', []))
+        verdicts = grounding['items']
+        for verdict in verdicts:
             item = inputs[verdict['item_id']]
-            section = item['section'].replace('cross_document_flags', 'Supporting observation').replace('uncertainty', 'Uncertainty')
+            section = review_section(item['section'])
             cited = references(item['declared_ids'], run)
             additional = [evidence_id for evidence_id in verdict['evidence_ids']
                           if evidence_id in comparison_ids and evidence_id not in item['declared_ids']]
@@ -80,9 +90,33 @@ def result_rows(report: dict) -> tuple[list, list]:
             results.append(row)
             if verdict['status'] != 'Supported':
                 findings.append(row)
-        if error := matter['grounding'].get('error'):
-            row = [matter['merchant'], 'Source-support check', '', 'Not evaluated', error, '']
-            results.append(row)
+        if error := grounding.get('error'):
+            detail = list(dict.fromkeys(
+                'The source checker cited evidence outside the supplied sources.'
+                if message in CHECKER_SOURCE_ERRORS else message
+                for message in error.split('; ')
+            ))
+            if len(grounding.get('calls', [])) > 1:
+                detail.append('The retry also failed.')
+            scored = {verdict['item_id'] for verdict in verdicts}
+            unscored = [item for item in inputs.values() if item['item_id'] not in scored]
+            batch_reason = ' '.join(detail)
+            if unscored:
+                for item in unscored:
+                    cited = references(item['declared_ids'], run)
+                    results.append([matter['merchant'], review_section(item['section']), item['text'],
+                                    'Not evaluated', batch_reason,
+                                    f'Cited sources supplied:\n{cited}' if cited else ''])
+                coverage = 'One item remains unscored' if len(unscored) == 1 else f'{len(unscored)} items remain unscored'
+                short_reasons = sum('recommendation' in item for item in unscored)
+                if short_reasons:
+                    noun = 'reason' if short_reasons == 1 else 'reasons'
+                    coverage += f', including {short_reasons} short recommendation {noun}'
+                detail.append(coverage + '.')
+                detail.append('See the Results sheet for the submitted items.')
+            row = [matter['merchant'], 'Source-support check', '', 'Not evaluated', ' '.join(detail), '']
+            if not unscored:
+                results.append(row)
             findings.append(row)
         if not matter['complete']:
             reasons = list(matter['checks']['policy_errors']) + matter['checks']['blocking_extraction_issues']
@@ -160,7 +194,7 @@ def write_workbook(report: dict, path: Path) -> None:
         ('Review time (seconds)', 'Time for extraction, assessment, retries and summary. Excludes the separate evaluation check.'),
         ('Source-support check completed', 'The checker returned a result for every explanation submitted.'),
         ('Supported / Unsupported / Unclear', 'The AI checker’s verdict after comparing each explanation with its cited evidence.'),
-        ('Explanations checked', 'Clause reasoning, supporting observations, uncertainty notes and deal-summary sentences.'),
+        ('Explanations checked', 'Recommendation reasons, clause reasoning, supporting observations, uncertainty notes and deal-summary sentences.'),
     ]
     for label, explanation in guides:
         write_row(sheet, [label, explanation])
@@ -168,6 +202,10 @@ def write_workbook(report: dict, path: Path) -> None:
         sheet.row_dimensions[sheet.max_row].height = 42
     write_row(sheet, [])
     write_row(sheet, ['Basic review checks'])
+    if any('recommendations' in matter['checks'] for matter in report['matters']):
+        reasons = sum(matter['checks'].get('cited_recommendation_reasons', 0) for matter in report['matters'])
+        expected = sum(matter['checks'].get('recommendations', 0) for matter in report['matters'])
+        write_row(sheet, ['Cited recommendation reasons', f'{reasons} of {expected}'])
     write_row(sheet, ['Matter', 'AI review prepared', 'Changes found', 'Changes reviewed',
                       'Citation checks passed', 'Review checks passed', 'Review time (seconds)'], header=True)
     sheet.row_dimensions[sheet.max_row].height = 46
@@ -204,7 +242,7 @@ def write_workbook(report: dict, path: Path) -> None:
         write_row(sheet, [matter['merchant'], 'No' if matter['grounding']['error'] else 'Yes', *counts, len(outcomes)])
     write_row(sheet, ['Total', '', *totals, sum(totals)])
     rows, warnings = result_rows(report)
-    detail_sheet(workbook, 'Results', rows, 'Every checked explanation. Use the Result filter to find warnings.')
+    detail_sheet(workbook, 'Results', rows, 'Every submitted explanation and its result. Use the Result filter to find warnings.')
     detail_sheet(workbook, 'Findings', warnings, 'Unresolved source-support warnings and incomplete checks.')
     path.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(path)

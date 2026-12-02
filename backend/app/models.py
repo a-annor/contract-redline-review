@@ -124,6 +124,7 @@ class ClauseAssessment(BaseModel):
     materiality: Literal['high', 'medium', 'low']
     classification: Classification | None
     recommendation: Action | None
+    recommendation_reason: CitedFinding | None = None
     rationale: str
     # None identifies older saved reviews with clause-wide attribution only.
     rationale_citations: list[Citation] | None = None

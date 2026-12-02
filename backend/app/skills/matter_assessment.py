@@ -2,8 +2,9 @@
 from dataclasses import dataclass
 import json
 import re
+from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from .. import model_client
 from ..config import Settings
@@ -54,7 +55,14 @@ class FindingSelection(BaseModel):
     citations: list[PassageSelection] = Field(default_factory=list)
 
 
+class RecommendationReasonSelection(FindingSelection):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240,
+                                           pattern=r'^[^\r\n]+$')]
+    citations: list[PassageSelection] = Field(min_length=1, max_length=4)
+
+
 class ClauseSelection(ClauseAssessment):
+    recommendation_reason: RecommendationReasonSelection | None = None
     citations: list[PassageSelection] = Field(default_factory=list)
     rationale_citations: list[PassageSelection] = Field(default_factory=list, min_length=1)
     cross_document_flags: list[FindingSelection] = Field(default_factory=list)
@@ -89,6 +97,8 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
     groups = [(clause, 'citations') for clause in data['clauses']]
     groups.extend((clause, 'rationale_citations') for clause in data['clauses'])
     for clause in data['clauses']:
+        if reason := clause['recommendation_reason']:
+            groups.append((reason, 'citations'))
         for finding in clause['cross_document_flags'] + clause['uncertainty']:
             groups.append((finding, 'citations'))
     groups.extend((fact, 'citations') for fact in data['facts'])
@@ -114,6 +124,8 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
         # evidence and escalation snapshots.
         citations = {ref['evidence_id']: ref for ref in clause['citations']}
         citations.update((ref['evidence_id'], ref) for ref in clause['rationale_citations'])
+        if reason := clause['recommendation_reason']:
+            citations.update((ref['evidence_id'], ref) for ref in reason['citations'])
         for finding in clause['cross_document_flags'] + clause['uncertainty']:
             citations.update((ref['evidence_id'], ref) for ref in finding['citations'])
         clause['citations'] = list(citations.values())
@@ -312,6 +324,8 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
                      available_passages=len(context['evidence']))
         selection = AssessmentSelection.model_validate(body)
         for clause in selection.clauses:
+            if clause.recommendation is None:
+                clause.recommendation_reason = None
             # An ordinary acceptance by Commercial Counsel needs no escalation.
             if (clause.recommendation == 'accept'
                     and clause.classification in {'within_standard', 'within_fallback'}
@@ -319,6 +333,8 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
                 clause.approval_roles = []
         output, errors = attach_source_text(selection, evidence, aliases, context['amendments'])
         for clause in output.clauses:
+            if clause.recommendation and not clause.recommendation_reason:
+                errors.append(f'{clause.amendment_id}: provide one sentence explaining the recommendation, with citations.')
             if clause.recommendation == 'accept' and clause.fallback_id == 'G4':
                 supported_checks = {condition.prior_concession_check for condition in clause.conditions
                                     if condition.met is True and condition.evidence_ids}

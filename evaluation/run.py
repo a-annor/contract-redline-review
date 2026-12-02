@@ -65,6 +65,11 @@ def automatic_checks(run: dict) -> dict:
     return {
         'coverage': bool(actual) and Counter(actual) == Counter(assessed),
         'amendments': len(actual), 'assessed': len(assessed),
+        'recommendations': sum(bool(clause.get('recommendation')) for clause in clauses),
+        'cited_recommendation_reasons': sum(
+            bool(reason['text'].strip() and reason['citations'])
+            for clause in clauses if clause.get('recommendation')
+            and (reason := clause.get('recommendation_reason'))),
         'references': len(references) + len(summary_refs),
         'valid_references': len(references) + len(summary_refs) - len(invalid) - len(invalid_summary),
         'invalid_references': invalid, 'invalid_summary_references': invalid_summary,
@@ -93,6 +98,7 @@ def evaluate_matter(settings, store, matter):
     checks = automatic_checks(run)
     print(f"CHECK {matter.matter_id}: {run['status']}, {checks['assessed']}/{checks['amendments']} amendments", flush=True)
     complete = (run['status'] == 'ready' and checks['coverage'] and checks['summary_available']
+                and checks['recommendations'] == checks['cited_recommendation_reasons']
                 and not checks['policy_errors'] and not checks['blocking_extraction_issues'])
     grounding = judge(settings, store, run) if run['clauses'] else {
         'items': [], 'inputs': [], 'calls': [], 'error': 'No usable assessment to evaluate.'}
@@ -157,8 +163,10 @@ def main():
             'models': {key: config[key] for key in ('model', 'summary_model', 'assessment_effort', 'summary_effort')},
             'versions': {str(path.relative_to(ROOT)): digest(path) for path in (
                 ROOT / 'backend/app/skills/matter-assessment/SKILL.md',
+                ROOT / 'backend/app/skills/matter_assessment.py', ROOT / 'backend/app/models.py',
                 ROOT / 'backend/app/skills/sales-summary/SKILL.md',
-                ROOT / 'backend/app/policy.py', ROOT / 'matters.json', ROOT / 'playbook.md')},
+                ROOT / 'backend/app/policy.py', ROOT / 'evaluation/run.py', ROOT / 'evaluation/grounding.py',
+                ROOT / 'matters.json', ROOT / 'playbook.md')},
             'judge_prompt_hash': hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:16],
             'scope': 'Warm-cache sequential reviews. Automated grounding is not independently assessed legal accuracy.',
             'matters': [],

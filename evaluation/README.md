@@ -1,32 +1,29 @@
 # Review evaluation
 
-Run from the project root. The report has three sheets: **Summary**, **Results** and **Findings**.
+Run from the project root after [setup](../README.md#run-locally).
 
-The default run reads all eight entries in `matters.json`, their linked files in `data/`, `msa_standard.md` and `playbook.md`. It uses the application’s review engine with a separate database at `var/evaluation/review-runs.sqlite3`; it does not read the app’s saved runs from `var/reviews.sqlite3`. Each default run replaces its own database and local report. A new checkout can run it after normal setup with a configured OpenAI key and model access.
+| Goal | Command | Model access |
+|---|---|---|
+| Create and evaluate fresh AI reviews for all eight supplied matters | `.venv/bin/python evaluation/run.py` | Uses the configured OpenAI key for review generation and source support. |
+| Recheck source support on the saved reference reviews | `.venv/bin/python evaluation/run.py --evaluator-only --input evaluation/results/results.json` | Uses the configured OpenAI key for the source-support check. Reuses the existing AI reviews. |
+| Rebuild Excel from the saved reference results | `.venv/bin/python evaluation/run.py --report-only --input evaluation/results/results.json` | Works without a key or model calls. |
 
-| Command | What it does |
-| --- | --- |
-| `.venv/bin/python evaluation/run.py` | Creates fresh AI reviews of the supplied matters, checks them and writes the report. Uses the configured OpenAI key. |
-| `.venv/bin/python evaluation/run.py --report-only --input evaluation/results/results.json` | Builds Excel from the saved reference report. No model calls. |
-| `.venv/bin/python evaluation/run.py --evaluator-only --input evaluation/results/results.json` | Repeats the source-support check on saved reviews. Uses the configured OpenAI key; does not regenerate the reviews. |
+The runner writes `var/evaluation/results.json` and `var/evaluation/evaluation.xlsx`. The default run replaces its own review database in the same folder. The app's reviews and counsel decisions live separately. For either saved-results mode, omitting `--input` uses the local results if present, otherwise the checked-in reference.
 
-Outputs replace `var/evaluation/results.json` and `var/evaluation/evaluation.xlsx`. `--input` selects a saved JSON report; omit it to use the command's default report. Evaluation does not change reviews in the app, record counsel decisions or submit escalations.
+[Reference Excel workbook](results/evaluation.xlsx) · [Matching JSON](results/results.json)
 
-## Reading the report
+## What the checks mean
 
-| Check | Meaning |
-| --- | --- |
-| AI review prepared | An AI assessment and deal summary are available. Counsel has not necessarily completed their review. |
-| Changes found / reviewed | How many changes extraction found and how many received an assessment. |
-| Citation checks passed | Checks the citation fields in the saved AI output: the source passage exists and its attached text matches. Repeated citations count. |
-| Review checks passed | How many final reviews passed the app's checks for required fields, coverage, policy conditions and sign-off routes. |
-| Review time (seconds) | Time to prepare the review, including retries. Uses existing local caches and excludes the separate source-support check and initial setup. |
-| Source-support check completed | Whether the model returned a usable result for the explanations submitted. |
-| Supported / Unsupported / Unclear | The checker's judgement of whether the cited evidence supports each explanation. |
-| Explanations checked | Clause explanations, supporting observations, uncertainty notes and AI deal-summary sentences. |
+Python checks amendment coverage, required fields, policy conditions and sign-off routes. For citation integrity it verifies that each reference points to an available source passage and that the stored excerpt matches. Repeated references count.
 
-**Results** includes every checked explanation and a Result filter. **Findings** contains Unsupported or Unclear explanations, unavailable checks and incomplete reviews. Corrected attempts remain in the JSON retry history; they do not add duplicate findings. Each row shows the explanation, reason and source documents with their page or section.
+A separate call to the configured assessment model checks whether the cited evidence supports each explanation. It reviews the short recommendation reason, fuller clause reasoning, cross-document findings, uncertainty and original AI summary sentences. The check receives the relevant Word and tracker comparison context where applicable. Its response schema restricts verdict citations to supplied IDs when they fit. Python always validates the IDs allowed for each item.
 
-The source-support checker receives the cited passages and relevant Word/tracker comparison context. It uses the configured assessment model. Each AI summary sentence is checked against its own sources; counsel edits do not replace the original AI draft in this evaluation.
+**Supported**, **Unsupported** and **Unclear** are the checker's judgements about the evidence for the item. **Not evaluated** means the checker could not return a usable verdict. Independent counsel review is needed to measure legal accuracy and missed material issues.
 
-A matching citation does not prove the extraction is correct or the explanation is supported. The model check can also miss mistakes, especially because it uses the same model as assessment. These results do not establish legal accuracy or that every important issue was found. Qualified counsel review is still needed for that.
+## Reading the workbook
+
+| Sheet | What to look for |
+|---|---|
+| **Summary** | Completed AI reviews, amendments assessed, cited reasons, citation and policy checks, source-support totals and review time. Review time uses existing caches, includes retries and excludes setup and the separate source-support check. |
+| **Results** | Each submitted item, its verdict and reason, and the source documents and locations. If the item is unscored, the sheet shows the citations supplied to the checker. |
+| **Findings** | Unsupported and Unclear items, unavailable checks and incomplete reviews. Retry history stays in the JSON. |

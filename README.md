@@ -2,9 +2,11 @@
 
 Intelligent contract review and negotiation support. Verity compares Word amendments with the negotiation playbook, cites supporting evidence and helps Commercial Counsel record a decision or request sign-off. The demo includes eight fictional matters.
 
+> **Tested on Apple Silicon macOS. Windows is untested.**
+
 ## Run locally
 
-Install **Git**, **Python 3.11** and **Node.js 24 LTS** with npm. These commands use Bash on macOS or Linux; native Windows setup has not been verified. The first installation needs internet access and several GB of free space for dependencies and document models. [Python downloads](https://www.python.org/downloads/) · [Node.js downloads](https://nodejs.org/en/download/).
+Install **Git**, **Python 3.11** and **Node.js 24 LTS** with npm. These commands use Bash on macOS or Linux. The first installation needs internet access and several GB of free space for dependencies and document models. [Python downloads](https://www.python.org/downloads/) · [Node.js downloads](https://nodejs.org/en/download/).
 
 Check the runtimes before installing:
 

@@ -81,6 +81,8 @@ def required_evidence(clause, run=None):
     ids = set(clause['amendment']['evidence_ids'])
     ids.update(c['evidence_id'] for c in assessment['citations'])
     ids.update(c['evidence_id'] for c in assessment.get('rationale_citations') or [])
+    if reason := assessment.get('recommendation_reason'):
+        ids.update(citation['evidence_id'] for citation in reason['citations'])
     for finding in assessment.get('cross_document_flags', []) + assessment.get('uncertainty', []):
         if isinstance(finding, dict):
             ids.update(c['evidence_id'] for c in finding['citations'])
@@ -398,7 +400,8 @@ def override_clause(run, amendment_id, update):
             raise WorkflowError('The cited playbook rules do not identify the sign-off route for these terms.')
         if old['recommendation'] == 'escalate' and 'counter_language' not in update.model_fields_set:
             wording = old['counter_language']
-    candidate = {**new, 'recommendation': update.recommendation, 'rationale': update.rationale.strip(),
+    candidate = {**new, 'recommendation': update.recommendation, 'recommendation_reason': None,
+                 'rationale': update.rationale.strip(),
                  'rationale_citations': [], 'counter_language': wording, 'approval_roles': roles}
     if not inconclusive:
         # Overrides share the same source/authority checks as model proposals.

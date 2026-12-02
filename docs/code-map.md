@@ -22,15 +22,18 @@ flowchart TD
     extract <--> files["Original files, extraction cache and source locations"]
     retrieve <--> vectors["Local SQLite embedding cache"]
     demo["Recorded examples: demo/reviews.json"] -->|"Fresh database only"| state
+    snapshots["Saved evaluation reviews"] --> evaluate["Standalone evaluator: structural checks and source support"]
+    evaluate --> client
+    evaluate --> reports["Evaluation JSON and Excel reports"]
 ```
 
-Model responses return to the calling skill. The pipeline controls retries and persists progress; the browser polls the API. The separate evaluation runner reads review outputs and source evidence, then writes its report without recording user decisions.
+Model responses return to the calling skill or evaluator. The pipeline controls runtime retries and persists progress. The browser polls the API. The [evaluation runner](../evaluation/README.md) can reuse completed reviews and checks short recommendation reasons, fuller findings and individual AI summary sentences against their own citations.
 
 | Boundary | What runs there |
 |---|---|
 | Local extraction and retrieval | ZIP/XML reconstructs Word revisions. Docling extracts PDF/image paragraphs and page locations. Reference links are always available; BGE adds cosine-similarity ranking when its weights are installed with `setup.sh --warm-models`. |
-| External model requests | The shared client sends selected evidence to the configured OpenAI assessment or summary model and receives structured JSON. Python attaches exact source text and checks the result. |
-| Human decisions | Backend controls derive the next step from current clause positions, preserve overrides and freeze escalation terms. The model cannot grant approval. |
+| External model requests | The shared client sends selected evidence to the configured OpenAI model and receives structured JSON. Python attaches exact source text to review outputs. The source-support evaluator constrains verdicts to supplied IDs when the response schema fits and always checks each verdict's source scope. |
+| Human decisions | Backend controls derive the next step from current clause positions, preserve overrides and freeze escalation terms. Counsel accepts or edits the deal summary before saving. Assigned reviewers approve or decline the submitted exception with a comment. A decline puts the matter back In progress. |
 | Local persistence | SQLite stores runs and events. Ignored `var/` holds uploads, extraction/vector caches and new evaluation reports. Checked-in demo reviews and the reference evaluation remain separate snapshots. |
 
 ## One review, from input to decision
@@ -44,7 +47,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | Open PDF citations on the original page and highlight cited text | `main.py`, `pdf_preview.py` | `EvidenceViewer.tsx`, `PdfPagePreview.tsx`, `citations.ts` |
 | Retrieve related clauses and evidence | `skills/retrieve_evidence.py`, `embeddings.py` | |
 | Check a required PDF in sections when the assessment request is too large | `skills/attachment_sections.py`, `pipeline.py` | Processing tab in `MatterReview.tsx` |
-| Assess amendments and check policy | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx` |
+| Assess amendments, check policy and show the short cited recommendation reason beside the fuller reasoning | `skills/matter_assessment.py`, `policy.py`, `model_client.py` | `ClauseAssessment.tsx` |
 | Record a decision on an inconclusive assessment | `manual_review.py`, `workflow.py` | `InconclusiveDecision.tsx`, `ClauseDetail.tsx` |
 | Confirm findings or record overrides | `workflow.py`, `document_review.py` | `MatterReview.tsx`, `ReviewDialogs.tsx` |
 | Submit exceptions and record decisions | `workflow.py`, `decisions.py` | `Escalations.tsx`, `ReviewerWorklist.tsx`, `groupEscalations.ts` |
@@ -64,7 +67,7 @@ Backend paths below are under `backend/app/`; frontend paths are under `frontend
 | `frontend/src/assessmentEvidence.ts` | Locate related clauses, sections and schedules in the run’s agreement sources |
 | `frontend/src/theme.css` | Shared colours and typography |
 | `tests/`, `frontend/src/*.test.mjs` | Backend and frontend tests |
-| `evaluation/` | Standalone coverage, citation and source-support checks; reference results under `evaluation/results/`, new reports under `var/evaluation/` |
+| `evaluation/run.py`, `evaluation/grounding.py`, `evaluation/workbook.py` | Run coverage and citation checks, score source support and write reports to `var/evaluation/`. Checked-in reference results live in `evaluation/results/`. |
 | `demo/reviews.json`, `backend/app/demo_reviews.py` | Recorded examples imported once into a fresh local database |
 | `scripts/inventory.py` | Measure corpus size, formats and source characteristics |
 

@@ -265,11 +265,6 @@ export function DecisionDialog({
           onChange={(event) => setReason(event.target.value)}
         />
       </div>
-      <p className="form-hint">
-        {decision === "approve"
-          ? "Approves the exception for these terms."
-          : "Declines the exception. Commercial Counsel must revise the position before proceeding."}
-      </p>
     </Dialog>
   );
 }

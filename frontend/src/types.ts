@@ -139,6 +139,7 @@ export interface Assessment {
     | "non_negotiable"
     | null;
   recommendation: Recommendation | null;
+  recommendation_reason?: CitedFinding | null;
   rationale: string;
   rationale_citations?: Citation[] | null;
   policy_refs: string[];

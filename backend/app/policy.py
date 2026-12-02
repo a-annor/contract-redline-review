@@ -140,6 +140,10 @@ def validate_assessment(output: AssessmentOutput, run: dict, *, source_evidence:
         all_citations.extend(clause.citations)
         all_citations.extend(clause.rationale_citations or [])
         prefix = clause.amendment_id
+        if reason := clause.recommendation_reason:
+            all_citations.extend(reason.citations)
+            if not reason.citations:
+                errors.append(f'{prefix}: cite the sources for the short recommendation reason.')
         for finding in clause.cross_document_flags + clause.uncertainty:
             if not isinstance(finding, str):
                 all_citations.extend(finding.citations)

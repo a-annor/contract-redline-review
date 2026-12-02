@@ -134,6 +134,16 @@ export function ClauseAssessment({
             <span className="assessment-row-label">{recommendationLabel}</span>
             <div className="assessment-row-value">
               <Pill value={result.recommendation} />
+              {result.recommendation_reason && (
+                <p className="assessment-recommendation-reason">
+                  {result.recommendation_reason.text}
+                  <InlineCitations
+                    run={run}
+                    citations={result.recommendation_reason.citations}
+                    showEvidence={showEvidence}
+                  />
+                </p>
+              )}
             </div>
           </div>
           <div className="assessment-row">

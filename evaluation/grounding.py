@@ -24,6 +24,9 @@ Distinguish an explicit uncertainty or recommended follow-up from an asserted fa
 For clause items also check the recommendation, classification, conditions and proposed
 counter against the supplied policy and facts. Context passages may inform that decision,
 but do not rescue factual claims missing from the declared citations.
+Each Recommendation reason is a separate item with an indicated action. Check that the
+sentence explains that action and that its declared sources support the deciding claim.
+Use only its declared sources, including for claims about the markup or tracker.
 Each deal-summary sentence is a separate item with its own declared sources. Do not
 borrow citations from another sentence. The validated clause positions are also context
 for summary workflow statements.
@@ -109,6 +112,11 @@ def review_items(run: dict) -> list[dict]:
                 'actual_change', 'recommendation', 'classification', 'conditions',
                 'fallback_id', 'approval_roles', 'counter_language')},
         })
+        if reason := assessment.get('recommendation_reason'):
+            items.append({'item_id': f'{prefix}-recommendation-reason',
+                          'section': f"Clause {clause['amendment']['clause_ref']} / Recommendation reason",
+                          'text': reason['text'], 'declared_ids': [c['evidence_id'] for c in reason['citations']],
+                          'context_ids': [], 'decision': None, 'recommendation': assessment['recommendation']})
         for field in ('cross_document_flags', 'uncertainty'):
             for index, finding in enumerate(assessment.get(field, []), 1):
                 if isinstance(finding, str):
@@ -141,27 +149,39 @@ def judge(settings, store, run: dict) -> dict:
                   for eid in item[field]}
     source_ids.update(comparison['source_ids'])
     evidence = {e['id']: e for e in run['evidence']}
+    source_ids.intersection_update(evidence)
+    supplied_ids = sorted(source_ids)
     payload = {
         'items': items,
         'document_reconciliation': comparison,
         'sources': [{key: evidence[eid].get(key) for key in (
-            'id', 'source_name', 'locator', 'text', 'kind')} for eid in sorted(source_ids) if eid in evidence],
+            'id', 'source_name', 'locator', 'text', 'kind')} for eid in supplied_ids],
         'clause_positions': [{'clause': c['amendment']['clause_ref'],
                              'recommendation': c['assessment']['recommendation'],
                              'approval_roles': c['assessment']['approval_roles']}
                             for c in run['clauses']],
     }
+    schema = Judgement.model_json_schema()
+    verdict_properties = schema['$defs']['Verdict']['properties']
+    citation_schema = verdict_properties['evidence_ids']
+    if not supplied_ids:
+        citation_schema['maxItems'] = 0
+    elif (len(supplied_ids) + len(verdict_properties['status']['enum']) <= 1000
+          and (len(supplied_ids) <= 250 or sum(map(len, supplied_ids)) <= 15000)):
+        # Keep the existing local validation for unusually large source lists.
+        citation_schema['items']['enum'] = supplied_ids
     traces, errors, correction_used = [], [], False
     context = {
         'inputs': items, 'document_reconciliation': comparison,
         'prompt_hash': hashlib.sha256(INSTRUCTIONS.encode()).hexdigest()[:16],
         'payload_hash': hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16],
+        'schema_hash': hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()[:16],
     }
     for attempt in range(1, MODEL_TASK_ATTEMPTS + 1):
         try:
             body, trace = generate(settings, instructions=INSTRUCTIONS,
                                    payload={**payload, 'validation_feedback': errors},
-                                   schema=Judgement.model_json_schema(), task='assessment')
+                                   schema=schema, task='assessment')
             traces.append({**trace, 'attempt': attempt})
             try:
                 output = Judgement.model_validate(body)
@@ -172,8 +192,11 @@ def judge(settings, store, run: dict) -> dict:
                     errors.append('Return exactly one verdict per supplied item_id.')
                 if any(set(item.evidence_ids) - source_ids for item in output.items):
                     errors.append('Use only supplied source IDs in evidence_ids.')
-                local_sources = {item['item_id']: set(item['declared_ids'] + item['context_ids']
-                                                    + comparison['source_ids']) for item in items}
+                local_sources = {
+                    item['item_id']: set(item['declared_ids'] + item['context_ids']
+                                         + ([] if 'recommendation' in item else comparison['source_ids']))
+                    for item in items
+                }
                 if any(set(item.evidence_ids) - local_sources.get(item.item_id, set()) for item in output.items):
                     errors.append('Each verdict must refer only to that item’s declared or context passages.')
             except ValueError:

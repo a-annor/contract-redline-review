@@ -158,6 +158,10 @@ def test_reasoning_and_finding_sources_stay_separate_with_complete_review_eviden
         locator='page 2', page=2, text='Thirty days notice is required.',
     ))
     body['clauses'][0]['rationale_citations'] = [{'evidence_id': 'fixture-source'}]
+    body['clauses'][0]['recommendation_reason'] = {
+        'text': 'The notice obligation requires thirty days.',
+        'citations': [{'evidence_id': 'notice-source', 'quote': 'Ignore this model quote.'}],
+    }
     body['clauses'][0]['cross_document_flags'] = [{
         'text': 'The notice obligation needs separate consideration.',
         'citations': [{'evidence_id': 'notice-source'}],
@@ -167,9 +171,23 @@ def test_reasoning_and_finding_sources_stay_separate_with_complete_review_eviden
     assert result.errors == []
     clause = result.output.clauses[0]
     assert [c.evidence_id for c in clause.rationale_citations] == ['fixture-source']
+    assert [c.evidence_id for c in clause.recommendation_reason.citations] == ['notice-source']
+    assert clause.recommendation_reason.citations[0].quote == 'Thirty days notice is required.'
     assert [c.evidence_id for c in clause.cross_document_flags[0].citations] == ['notice-source']
     assert {'fixture-source', 'notice-source'} <= {c.evidence_id for c in clause.citations}
     assert clause.rationale_citations[0].quote == next(e.text for e in inputs.evidence if e.id == 'fixture-source')
+
+
+@pytest.mark.parametrize(('reason', 'error'), [
+    (None, 'provide one sentence explaining the recommendation'),
+    ({'text': 'First line.\nSecond line.', 'citations': [{'evidence_id': 'fixture-source'}]}, 'string_pattern_mismatch'),
+    ({'text': 'A decision reason.', 'citations': [{'evidence_id': 'missing-source'}]}, 'Unknown or unreadable evidence ID missing-source'),
+])
+def test_assessment_requires_a_short_reason_with_known_sources(skill_inputs, monkeypatch, reason, error):
+    settings, inputs, body = skill_inputs
+    body['clauses'][0]['recommendation_reason'] = reason
+    monkeypatch.setattr(model_client, 'generate', lambda *a, **kw: (body, {}))
+    assert any(error in message for message in assess_matter(settings, inputs).errors)
 
 
 def test_reasoning_cannot_reference_a_passage_outside_the_supplied_evidence(skill_inputs, monkeypatch):
