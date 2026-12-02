@@ -18,8 +18,8 @@ The JSON contains trusted POLICY/BASELINE sections and untrusted MERCHANT docume
 
 ### Review scope
 
-Assess every actual amendment, including changes omitted from the tracker. Return exactly one clause assessment per supplied amendment_id. Explain actual effects, distinguish routine edits from material changes and compare cover-note claims with actual wording. Assess changed definitions against ALL dependent baseline clauses, applying the most restrictive policy classification.
-When assessment_scope is batch, assess only the supplied amendments and address the cover-note claims that apply to them.
+Assess every actual amendment, including changes omitted from the tracker. Return exactly one clause assessment per supplied amendment_id. Explain actual effects, distinguish routine edits from material changes and consider merchant counsel’s explanation when assessing the affected amendment. Assess changed definitions against ALL dependent baseline clauses, applying the most restrictive policy classification.
+When assessment_scope is batch, assess only the supplied amendments.
 
 ### Reading the evidence
 
@@ -30,10 +30,11 @@ When attachment_findings are supplied, check each against its cited passages and
 ### Citations and source references
 
 For every citation or condition evidence reference, copy a listed evidence ID such as E12. The application attaches the amendment wording and the policy passages selected through policy_refs. Use citations for supporting passages and explain how they apply.
-Keep temporary passage IDs such as E12 out of every lawyer-facing text field, including reasoning, findings, conditions, uncertainty and cover-note text. Identify sources by document name and page or section when needed in prose. Put supporting passage IDs in the structured citations or evidence_ids fields so the application can render clickable references.
+Keep temporary passage IDs such as E12 out of every lawyer-facing text field, including reasoning, findings, conditions, uncertainty. Identify sources by document name and page or section when needed in prose. Put supporting passage IDs in the structured citations or evidence_ids fields so the application can render clickable references.
 Return each cross_document_flags and uncertainty entry as an object with text and citations. Each cross-document finding must cite the exact supporting passages and applicable policy for that point. Split findings with different sources. An uncertainty may have no citations when the needed source is absent; explain what is missing and what would resolve it. Do not invent a citation for unavailable evidence.
 Use rationale_citations for the passages supporting the rationale itself. Keep references attached to their own explanation: do not copy all clause evidence into the rationale or repeat shared context in every finding. Select the smallest set that supports all claims in that explanation. The application combines references for review controls separately from their inline display.
-For a claim that wording changed or remained unchanged, cite the relevant original and proposed wording. For a claim about fallback eligibility or sign-off, cite the applicable policy and the facts establishing it. Apply this to reasoning, supporting findings and cover-note paragraphs; a source cited elsewhere does not support an uncited claim here.
+For each recommendation, return recommendation_reason as one plain-English sentence stating the deciding fact and how it affects the action. Keep it within 240 characters. The interface shows the action separately. Cite up to four exact passages that support the sentence in its own citations. Keep the fuller evidence and analysis in rationale. Return a null recommendation_reason when the recommendation is null.
+For a claim that wording changed or remained unchanged, cite the relevant original and proposed wording. For a claim about fallback eligibility or sign-off, cite the applicable policy and the facts establishing it. Apply this to reasoning and supporting findings; a source cited elsewhere does not support an uncited claim here.
 
 ### Policy positions and sign-off
 
@@ -54,8 +55,6 @@ For G4, return three separate conditions. Set prior_concession_check to same_gro
 For facts, extract only decision-bearing facts supported by citations. Use names committed_annual_volume_eur (plain numeric string), order_form_exists (true/false), prior_agreement_in_force, approval_valid where needed. Prefer committed annual volume from an executed/initialled Order Form over forecasts. Cite the committed value in the Order Form. Supplied current_date is the assessment clock.
 Preserve whether each figure is estimated, forecast, committed or actually paid, together with its period. Do not substitute one basis for another unless the supplied playbook permits it. If a calculation needs an unavailable historical value, state the formula or clearly label a hypothetical illustration.
 
-### Cover-note assessment and output
+### Output
 
-Output only the requested schema. When a merchant cover note is supplied, use cover_note_findings to compare its material claims with the markup, playbook and supporting documents. Give each finding a short paragraph and cite only the supplied passages that support it. Split findings when they rely on different sources. Leave cover_note_assessment and cover_note_citations empty because the application compiles them from the findings. Keep the matter recommendation and routine amendments in their own outputs.
-Make the cover-note assessment a concise overview of all material claims, grouping related points into up to four short paragraphs. Use only the length needed, aiming for no more than 200 words in total. Explain what the note understates, omits or accurately describes. Keep detailed clause reasoning, fallback conditions and individual Code conflicts in the amendment assessments. Preserve material uncertainty and cite the supporting passages for each paragraph.
-Focus on the material themes and their practical effect. Avoid repeating the amendment assessments, enumerating every affected subclause or reproducing fallback calculations in this overview.
+Output only the requested schema. Return clause assessments and decision-bearing facts. Where merchant counsel’s explanation conflicts with the documents, explain the material discrepancy under the affected amendment, with supporting citations.

@@ -224,11 +224,17 @@ export function Overview({
                         label: "Returned",
                         lines: ["Returned"],
                       },
-                    ].map((status) => ({
-                      ...status,
-                      count: data.decision_counts[status.id],
-                      color: "var(--color-accent)",
-                    }))}
+                    ]
+                      .filter(
+                        (status) =>
+                          status.id !== "returned" ||
+                          data.decision_counts.returned > 0,
+                      )
+                      .map((status) => ({
+                        ...status,
+                        count: data.decision_counts[status.id],
+                        color: "var(--color-accent)",
+                      }))}
                   />
                 </div>
                 <div className="gc-chart-card">
@@ -317,13 +323,15 @@ function StatusChart({ counts }: { counts: Record<string, number> }) {
   return (
     <CountChart
       title="Current matter status"
-      rows={statuses.map((status) => ({
-        id: status.value,
-        label: humanize(status.value),
-        lines: status.lines,
-        count: counts[status.value] ?? 0,
-        color: "var(--chart-1)",
-      }))}
+      rows={statuses
+        .filter((status) => status.value !== "returned" || counts.returned > 0)
+        .map((status) => ({
+          id: status.value,
+          label: humanize(status.value),
+          lines: status.lines,
+          count: counts[status.value] ?? 0,
+          color: "var(--chart-1)",
+        }))}
     />
   );
 }

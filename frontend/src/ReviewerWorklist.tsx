@@ -104,6 +104,11 @@ export function ReviewerWorklist({
     requested: (row) => timestamp(row.requested_at),
     decided: (row) => timestamp(row.decided_at),
   });
+  const visibleStatuses = (Object.keys(labels) as DecisionStatus[]).filter(
+    (status) =>
+      status !== "returned" ||
+      groups.some((group) => group.status === "returned"),
+  );
   const emptyTitle = query.trim()
     ? "No matching escalations"
     : filter === "needs_review"
@@ -142,7 +147,7 @@ export function ReviewerWorklist({
         className="stats reviewer-decision-stats"
         aria-label="Your decision totals"
       >
-        {(Object.keys(labels) as DecisionStatus[]).map((status) => (
+        {visibleStatuses.map((status) => (
           <div className="stat" key={status}>
             <div className="stat-label">{labels[status]}</div>
             <div className="stat-value">
@@ -181,9 +186,9 @@ export function ReviewerWorklist({
             onChange={setFilter}
             options={[
               { value: "all", label: "All decisions" },
-              ...Object.entries(labels).map(([value, label]) => ({
+              ...visibleStatuses.map((value) => ({
                 value,
-                label,
+                label: labels[value],
               })),
             ]}
           />

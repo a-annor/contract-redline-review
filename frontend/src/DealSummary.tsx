@@ -75,7 +75,9 @@ export function DealSummary({
       )}
       <div className="section-title">
         <h2 id="deal-summary-title">
-          {accepted ? acceptedTitle : "Draft AI deal summary"}
+          {accepted || run.manual_review
+            ? acceptedTitle
+            : "Draft AI deal summary"}
         </h2>
         {onEditTextChange && !editing && (
           <div className="button-row">
@@ -110,7 +112,9 @@ export function DealSummary({
         (draftContent ||
           (assessmentReady ? (
             <p className="clause-text">
-              The AI draft is unavailable for this review.
+              {run.manual_review
+                ? "Write a deal summary reflecting your clause decisions."
+                : "The AI draft is unavailable for this review."}
             </p>
           ) : (
             <Pill value="pending">

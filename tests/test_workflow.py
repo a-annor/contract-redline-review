@@ -80,6 +80,10 @@ def ready_run(store, *, action='accept', classification='within_standard', roles
                           proposed_text='Proposed wording.', evidence_ids=[source['id']]).model_dump()
     assessment = ClauseAssessment(amendment_id=amendment['id'], actual_change='Synthetic control fixture',
         materiality='high', classification=classification, recommendation=action,
+        recommendation_reason={
+            'text': 'The proposed wording fits the fixture policy.',
+            'citations': [{'evidence_id': source['id'], 'quote': 'Proposed wording.'}],
+        } if action else None,
         rationale='Synthetic fixture; not a legal assessment.', policy_refs=[policy_ref],
         citations=[Citation(evidence_id=source['id'], quote='Proposed wording.'),
                    Citation(evidence_id=selected['id'], quote=selected['text'].splitlines()[0])],
@@ -179,6 +183,8 @@ def test_override_preserves_proposal_and_invalidates_review(tmp_path):
     assert new['counter_language'] is None
     assert new['rationale_citations'] == []
     assert original['rationale_citations']
+    assert new['recommendation_reason'] is None
+    assert original['recommendation_reason']
     assert run['clauses'][0]['original_assessment'] == original
     assert run['clauses'][0]['counsel_comment'] == 'Use the standard wording.'
     assert not run['reviewed']
@@ -266,8 +272,35 @@ def test_wrong_role_and_self_approval_are_blocked(tmp_path):
             actor_id='security-demo',decision='approve',reason='Wrong role.'))
 
 
-@pytest.mark.parametrize('decision',['decline','return'])
-def test_declined_or_returned_terms_require_a_revised_position(tmp_path,decision):
+def test_escalation_submits_merchant_terms_instead_of_suggested_fallback(tmp_path):
+    run = ready_run(Store(tmp_path / 'reviews.sqlite3'), action='escalate',
+                    classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    run['clauses'][0]['assessment']['counter_language'] = 'Alternative fallback wording.'
+    finish_review(run)
+
+    submission = submit_escalation(run, 'counsel-demo')
+
+    assert submission['clauses'][0]['terms'] == run['clauses'][0]['amendment']['proposed_text']
+    assert submission['clauses'][0]['assessment']['counter_language'] == 'Alternative fallback wording.'
+
+
+def test_reviewer_cannot_approve_a_packet_with_different_terms(tmp_path):
+    run = ready_run(Store(tmp_path / 'reviews.sqlite3'), action='escalate',
+                    classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
+    finish_review(run)
+    submission = submit_escalation(run, 'counsel-demo')
+    submission['clauses'][0]['terms'] = 'Different wording.'
+
+    with pytest.raises(WorkflowError, match='review and resubmit'):
+        decide_escalation(run, submission['id'], EscalationDecision(
+            amendment_id='new-amendment', actor_id='gc-demo', decision='approve',
+            reason='Approve the exception.',
+        ))
+
+    assert submission['clauses'][0]['decisions'] == {}
+
+
+def test_declined_terms_require_a_revised_position(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store,action='escalate',classification='outside_playbook',
                     roles=['GC'],policy_ref='PB-01')
@@ -275,11 +308,11 @@ def test_declined_or_returned_terms_require_a_revised_position(tmp_path,decision
     submission = submit_escalation(run,'counsel-demo')
     open_submission_evidence(run,'gc-demo')
     decide_escalation(run,submission['id'],EscalationDecision(amendment_id='new-amendment',
-        actor_id='gc-demo',decision=decision,reason='Change these terms before proceeding.'))
+        actor_id='gc-demo',decision='decline',reason='Change these terms before proceeding.'))
     assert next_step(run) == 'negotiate'
     assert gate(run)
     assert not run['reviewed']
-    assert detail(run, store)['matter_status'] == 'returned'
+    assert detail(run, store)['matter_status'] == 'in_progress'
 
 
 def test_changed_terms_cannot_use_old_escalation_signoff(tmp_path):
@@ -396,9 +429,10 @@ def returned_review(store, *, joint=False):
     decision_owner = 'cr-demo' if joint else 'gc-demo'
     open_submission_evidence(run, decision_owner)
     decide_escalation(run, submission['id'], EscalationDecision(
-        amendment_id='new-amendment', actor_id=decision_owner, decision='return',
+        amendment_id='new-amendment', actor_id=decision_owner, decision='decline',
         reason='Amend the proposed terms before another review.',
     ))
+    submission['clauses'][0]['decisions']['CR' if joint else 'GC']['decision'] = 'return'
     return run, submission
 
 
@@ -515,7 +549,7 @@ def test_accepted_escalation_stays_escalated_until_signature_is_recorded(tmp_pat
     assert detail(run, store)['matter_status'] == 'signed'
 
 
-def test_declined_escalation_returns_matter_and_keeps_negotiation_blocked(tmp_path):
+def test_declined_escalation_keeps_matter_in_progress_and_negotiation_blocked(tmp_path):
     store = Store(tmp_path / 'reviews.sqlite3')
     run = ready_run(store, action='escalate', classification='outside_playbook', roles=['GC'], policy_ref='PB-01')
     finish_review(run)
@@ -525,7 +559,7 @@ def test_declined_escalation_returns_matter_and_keeps_negotiation_blocked(tmp_pa
         amendment_id='new-amendment', actor_id='gc-demo', decision='decline', reason='Negotiate another position.',
     ))
     state = detail(run, store)
-    assert state['matter_status'] == 'returned'
+    assert state['matter_status'] == 'in_progress'
     assert state['next_step'] == 'negotiate' and state['blockers']
     assert not state['can_complete'] and not state['review_complete'] and not run['reviewed']
     override_clause(run, 'new-amendment', ClauseUpdate(
@@ -575,5 +609,11 @@ def test_joint_escalation_waits_for_every_decision_and_return_keeps_priority(tmp
     assert detail(run, store)['matter_status'] == 'returned'
     submission['clauses'][0]['decisions']['FIN']['decision'] = 'decline'
     state = detail(run, store)
-    assert state['matter_status'] == 'returned'
+    assert state['matter_status'] == 'in_progress'
     assert state['next_step'] == 'negotiate'
+
+
+def test_new_escalation_decisions_cannot_use_return():
+    with pytest.raises(ValueError):
+        EscalationDecision(amendment_id='new-amendment', actor_id='gc-demo',
+                           decision='return', reason='Revise these terms.')

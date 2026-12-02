@@ -17,6 +17,9 @@ function ClauseSignOffs({
   submitted?: EscalationClause;
   negotiationSaved: boolean;
 }) {
+  if (!submitted && clause.inconclusive && !clause.confirmed) {
+    return <span className="clause-decision-note">Awaiting counsel</span>;
+  }
   const escalates = clause.assessment.recommendation === "escalate";
   const roles =
     submitted?.roles ??
@@ -139,7 +142,11 @@ export function ClauseDecisionTable({
                   </td>
                   <td>
                     <Pill value={clause?.confirmed ? "reviewed" : "pending"}>
-                      {clause?.confirmed ? "Confirmed" : "Pending"}
+                      {clause?.confirmed
+                        ? "Confirmed"
+                        : clause?.inconclusive
+                          ? "Inconclusive"
+                          : "Pending"}
                     </Pill>
                   </td>
                   <td>

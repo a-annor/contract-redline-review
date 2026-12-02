@@ -21,7 +21,7 @@ from .demo_reviews import seed_demo_reviews
 from .models import (CreateRun, MatterInput, ReviewAction, EvidenceView, ReviewCompletion, ClauseUpdate, SummaryUpdate,
                      IssueDisposition, EscalationDecision, EscalationSubmission, LifecycleUpdate)
 from .store import Store
-from . import workflow
+from . import workflow, manual_review
 from .pipeline import process_run, refresh_summary, summary_context
 from .model_client import ModelError
 from .pdf_preview import PdfPageUnavailable, render_pdf_page
@@ -151,9 +151,10 @@ def create_app(settings: Settings | None = None):
             if markup is None:
                 matter.documents.extend(documents)
             else:
-                # A fresh markup uses the deal details and the files counsel supplied for this review.
+                # The selected intake record supplies deal facts and counsel's cover note.
+                # The uploaded markup replaces its transcribed redlines and attached files.
                 matter = matter.model_copy(update={
-                    'documents': documents, 'redlines': [], 'cover_note': '', 'other_context': '',
+                    'documents': documents, 'redlines': [], 'other_context': '',
                 })
         try:
             run = store.create_run(request.title.strip(), matter.model_dump(mode='json'),
@@ -256,6 +257,14 @@ def create_app(settings: Settings | None = None):
         result=mutation(run_id,request,change)
         worker.submit(process_run,settings,store,run_id)
         return result
+
+    @app.post('/api/runs/{run_id}/manual-review')
+    def begin_manual_review(run_id: str, request: ReviewAction):
+        def change(run):
+            source_integrity(run)
+            manual_review.begin(run)
+            return [('manual_review_started', 'Counsel is completing the assessment manually; the AI review did not finish.')]
+        return mutation(run_id, request, change)
 
     @app.post('/api/runs/{run_id}/evidence/{evidence_id}/view')
     def view(run_id: str, evidence_id: str, request: EvidenceView):

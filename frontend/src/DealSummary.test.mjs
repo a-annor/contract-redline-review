@@ -90,25 +90,50 @@ test("AI summary gathers source links below the draft text", () => {
   assert.match(sources, /agreement\.pdf · Page 3/);
 });
 
-test("cover-note paragraphs keep only their own inline sources", () => {
+test("cover note retains the merchant note and source without saved or draft AI assessment", () => {
+  const note = "Please consider our proposed amendments.";
   const coverNote = renderToStaticMarkup(
     createElement(CoverNoteReview, {
       run: {
         ...run,
+        matter: { cover_note: note },
+        evidence: [
+          ...run.evidence,
+          {
+            id: "note",
+            source_id: "cover_note",
+            source_name: "Merchant counsel cover note",
+            kind: "context",
+            locator: "cover_note",
+            text: note,
+          },
+        ],
         cover_note_assessment: draft.text,
         cover_note_findings: findings,
         cover_note_citations: findings.flatMap((finding) => finding.citations),
+        assessment_draft: {
+          version: run.version,
+          output: { cover_note_assessment: "Unverified AI draft text." },
+        },
       },
-      documentCoveredEvidenceIds: [],
       showEvidence: () => {},
     }),
   );
-  const paragraphs = coverNote.match(/<p class="clause-text">.*?<\/p>/g);
-  assert.equal(paragraphs.length, 2);
-  assert.match(paragraphs[0], /markup\.docx · Clause 4\.1/);
-  assert.doesNotMatch(paragraphs[0], /agreement\.pdf/);
-  assert.match(paragraphs[1], /agreement\.pdf · Page 3/);
-  assert.doesNotMatch(paragraphs[1], /markup\.docx/);
+  assert.match(coverNote, /Please consider our proposed amendments\./);
+  assert.match(coverNote, /Deal registry · Merchant counsel’s cover note/);
+  assert.doesNotMatch(coverNote, /AI assessment|Unverified AI draft text/);
+  assert.doesNotMatch(coverNote, /The first change needs negotiation/);
+  assert.doesNotMatch(coverNote, /markup\.docx|agreement\.pdf|<details/);
+});
+
+test("cover-note section stays absent when only a saved AI assessment remains", () => {
+  const html = renderToStaticMarkup(
+    createElement(CoverNoteReview, {
+      run: { ...run, cover_note_assessment: draft.text },
+      showEvidence: () => {},
+    }),
+  );
+  assert.equal(html, "");
 });
 
 test("edited counsel summary does not inherit AI citations", () => {
@@ -134,4 +159,29 @@ test("saved older reviews retain their flat source links", () => {
   assert.doesNotMatch(draftText, /inline-citation/);
   assert.match(sources, /markup\.docx · Clause 4\.1/);
   assert.match(sources, /agreement\.pdf · Page 3/);
+});
+
+test("extracted cover note remains visible when the matter field is empty", () => {
+  const html = renderToStaticMarkup(
+    createElement(CoverNoteReview, {
+      run: {
+        ...run,
+        matter: { cover_note: "" },
+        evidence: [
+          {
+            id: "note",
+            source_id: "cover_note",
+            source_name: "Merchant counsel cover note",
+            kind: "context",
+            locator: "cover_note",
+            text: "The original extracted merchant note.",
+          },
+        ],
+      },
+      showEvidence: () => {},
+    }),
+  );
+  assert.match(html, /The original extracted merchant note\./);
+  assert.match(html, /inline-citation/);
+  assert.doesNotMatch(html, /AI assessment/);
 });

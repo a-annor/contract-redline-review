@@ -248,9 +248,8 @@ export function DecisionDialog({
           disabled={busy}
           onChange={setDecision}
           options={[
-            { value: "approve", label: "Accept" },
+            { value: "approve", label: "Approve" },
             { value: "decline", label: "Decline" },
-            { value: "return", label: "Return" },
           ]}
         />
       </div>
@@ -266,13 +265,6 @@ export function DecisionDialog({
           onChange={(event) => setReason(event.target.value)}
         />
       </div>
-      <p className="form-hint">
-        {decision === "approve"
-          ? "Accepts the exception for these terms."
-          : decision === "decline"
-            ? "Declines the exception and returns the matter to counsel."
-            : "Returns the matter to counsel with your comment."}
-      </p>
     </Dialog>
   );
 }

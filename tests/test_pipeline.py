@@ -23,8 +23,7 @@ def review(tmp_path, monkeypatch):
                         playbook_path=ROOT / 'playbook.md', baseline_path=ROOT / 'msa_standard.md')
     store = Store(settings.state_dir / 'reviews.sqlite3')
     prepared = ready_run(store)
-    valid = {'clauses': [deepcopy(prepared['clauses'][0]['assessment'])],
-             'cover_note_assessment': 'Synthetic control fixture; no legal accuracy claim.'}
+    valid = {'clauses': [deepcopy(prepared['clauses'][0]['assessment'])]}
     extracted = ExtractionResult.model_validate({
         'amendments': prepared['amendments'],
         'evidence': [e for e in prepared['evidence'] if e['kind'] != 'policy'],
@@ -211,6 +210,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
             clause['amendment_id'] = amendment['id']
             clause['citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
             clause['rationale_citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
+            clause['recommendation_reason']['citations'][0]['evidence_id'] = amendment['evidence_ids'][0]
             clauses.append(clause)
         if outcome == 'corrected' and ids == ['new-amendment', 'linked']:
             if payload['validation_feedback']:
@@ -221,7 +221,7 @@ def test_oversized_assessment_validates_linked_batches_before_releasing_review(r
         if outcome == 'review_required':
             facts = [{'name': 'order_form_exists', 'value': 'false' if ids == ['separate'] else 'true',
                       'citations': clauses[0]['citations'][:1]}]
-        return {'clauses': clauses, 'facts': facts, 'cover_note_assessment': ''}, trace(task)
+        return {'clauses': clauses, 'facts': facts}, trace(task)
 
     monkeypatch.setattr(model_client, 'generate', respond)
     pipeline.process_run(settings, store, run_id)

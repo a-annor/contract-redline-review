@@ -4,7 +4,7 @@ import { hasClauseOverride } from "./ClauseAssessment";
 import { ClauseDecisionTable } from "./ClauseDecisionTable";
 import { DealSummary } from "./DealSummary";
 import { ReviewConfirmationDialog } from "./ReviewDialogs";
-import { humanize, Icon, Pill } from "./ui";
+import { firstSentence, humanize, Icon, Pill } from "./ui";
 
 function decisionHint(
   run: RunDetail,
@@ -76,16 +76,30 @@ export function OverallAssessment({
     run.reviewed && !hasCurrentEscalation && recorded?.action !== run.next_step
       ? recorded
       : null;
-  const nextStep = savedOverride?.action ?? run.next_step;
-  const nextStepStatus = hasAssessment && !run.reviewed ? "Pending review" : null;
-  const nextStepLabel = nextStep
-    ? humanize(nextStep)
-    : hasAssessment
-      ? "Unresolved"
-      : run.matter_status === "failed"
-        ? "Unavailable"
-        : "Pending";
-  const nextStepReason = savedOverride?.reason ?? run.next_step_reason;
+  const needsCounselDecision = run.clauses.some(
+    (clause) => clause.inconclusive && !clause.confirmed,
+  );
+  const nextStep = needsCounselDecision
+    ? null
+    : (savedOverride?.action ?? run.next_step);
+  const nextStepStatus =
+    hasAssessment && !run.reviewed && !needsCounselDecision
+      ? "Pending review"
+      : null;
+  const nextStepLabel = needsCounselDecision
+    ? "Pending counsel review"
+    : nextStep
+      ? humanize(nextStep)
+      : hasAssessment
+        ? "Unresolved"
+        : run.matter_status === "failed"
+          ? "Unavailable"
+          : "Pending";
+  const nextStepReason = needsCounselDecision
+    ? "Decide the inconclusive clauses before choosing the matter’s next step."
+    : (savedOverride?.reason ?? run.next_step_reason).trim();
+  const shortNextStepReason = firstSentence(nextStepReason);
+  const furtherNextStepDetail = nextStepReason.slice(shortNextStepReason.length).trim();
   const changedClauses = run.clauses.filter(hasClauseOverride);
   const editable = isCounsel && run.matter_status !== "signed";
   const locked =
@@ -172,10 +186,18 @@ export function OverallAssessment({
             <h2 id="recommendations-title">Recommendations</h2>
           </div>
           <div className="matter-suggestion-heading">
-            <h3>Next step: {nextStepLabel}</h3>
+            <h3>
+              {nextStepStatus && nextStep ? "Proposed next step" : "Next step"}: {nextStepLabel}
+            </h3>
             {nextStepStatus && <Pill value="pending">{nextStepStatus}</Pill>}
           </div>
-          <p className="assessment-copy">{nextStepReason}</p>
+          <p className="assessment-copy">{shortNextStepReason}</p>
+          {furtherNextStepDetail && (
+            <details className="revision-details">
+              <summary>More about the next step</summary>
+              <p className="clause-text">{furtherNextStepDetail}</p>
+            </details>
+          )}
           {hasAssessment && (changedClauses.length > 0 || savedOverride) && (
             <div className="matter-suggestion">
               <h4>Changed by Commercial Counsel</h4>

@@ -18,7 +18,8 @@ def test_workbook_preserves_results_warnings_and_citation_locations(tmp_path):
     write_workbook(report, target)
     book = load_workbook(target)
     assert book.sheetnames == ['Summary', 'Results', 'Findings']
-    expected = sum(len(m['grounding']['items']) for m in report['matters'])
+    expected = sum(max(len(m['grounding']['inputs']), len(m['grounding']['items']) + bool(m['grounding']['error']))
+                   for m in report['matters'])
     assert book['Results'].max_row - 4 == expected
     expected_warnings = sum(item['status'] == 'Unsupported' for m in report['matters'] for item in m['grounding']['items'])
     assert sum(row[3].value == 'Unsupported' for row in book['Results'].iter_rows(min_row=5)) == expected_warnings
@@ -103,6 +104,32 @@ def test_successful_retry_history_does_not_add_duplicate_findings():
     assert len(results) == 1 and results[0][3] == 'Supported'
     assert findings == []
     assert json.dumps(report, sort_keys=True) == before
+
+
+def test_failed_checker_batch_explains_unscored_items_and_retry():
+    from workbook import result_rows
+    report = minimal_report()
+    grounding = report['matters'][0]['grounding']
+    grounding['inputs'].append({
+        'item_id': 'short', 'section': 'Clause 9.2 / Recommendation reason',
+        'text': 'The audit exceeds the fallback.', 'declared_ids': ['declared'], 'recommendation': 'counter',
+    })
+    grounding.update(items=[], calls=[{'attempt': 1}, {'attempt': 2}], error=(
+        'Use only supplied source IDs in evidence_ids.; '
+        'Each verdict must refer only to that item’s declared or context passages.'))
+    results, findings = result_rows(report)
+    reason = 'The source checker cited evidence outside the supplied sources. The retry also failed.'
+    assert results == [
+        ['Example Ltd', 'Supporting observation', 'A change is absent from the tracker.',
+         'Not evaluated', reason, 'Cited sources supplied:\nNegotiation playbook · Audit policy'],
+        ['Example Ltd', 'Clause 9.2 / Recommendation reason', 'The audit exceeds the fallback.',
+         'Not evaluated', reason, 'Cited sources supplied:\nNegotiation playbook · Audit policy'],
+    ]
+    assert findings == [[
+        'Example Ltd', 'Source-support check', '', 'Not evaluated',
+        f'{reason} 2 items remain unscored, including 1 short recommendation reason. '
+        'See the Results sheet for the submitted items.', '',
+    ]]
 
 
 def test_incomplete_review_remains_a_finding_without_retry_duplicates():

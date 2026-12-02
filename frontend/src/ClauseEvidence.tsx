@@ -17,27 +17,6 @@ import type {
 import { Icon } from "./ui";
 import "./citations.css";
 
-export function CitedParagraphs({
-  run,
-  findings,
-  showEvidence,
-}: {
-  run: RunDetail;
-  findings: CitedFinding[];
-  showEvidence: ShowEvidence;
-}) {
-  return findings.map((finding, index) => (
-    <p className="clause-text" key={index}>
-      {finding.text}
-      <InlineCitations
-        run={run}
-        citations={finding.citations}
-        showEvidence={showEvidence}
-      />
-    </p>
-  ));
-}
-
 export function InlineCitations({
   run,
   citations,
@@ -88,6 +67,27 @@ export function InlineCitations({
       {citationLabel(run, evidence.id)}
     </button>
   ));
+}
+
+export function RecommendationReason({
+  reason,
+  run,
+  showEvidence,
+}: {
+  reason: CitedFinding;
+  run: RunDetail;
+  showEvidence: ShowEvidence;
+}) {
+  return (
+    <p className="assessment-recommendation-reason">
+      {reason.text}
+      <InlineCitations
+        run={run}
+        citations={reason.citations}
+        showEvidence={showEvidence}
+      />
+    </p>
+  );
 }
 
 export function ClauseEvidence({

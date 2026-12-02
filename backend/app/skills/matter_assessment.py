@@ -2,8 +2,9 @@
 from dataclasses import dataclass
 import json
 import re
+from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from .. import model_client
 from ..config import Settings
@@ -54,7 +55,14 @@ class FindingSelection(BaseModel):
     citations: list[PassageSelection] = Field(default_factory=list)
 
 
+class RecommendationReasonSelection(FindingSelection):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240,
+                                           pattern=r'^[^\r\n]+$')]
+    citations: list[PassageSelection] = Field(min_length=1, max_length=4)
+
+
 class ClauseSelection(ClauseAssessment):
+    recommendation_reason: RecommendationReasonSelection | None = None
     citations: list[PassageSelection] = Field(default_factory=list)
     rationale_citations: list[PassageSelection] = Field(default_factory=list, min_length=1)
     cross_document_flags: list[FindingSelection] = Field(default_factory=list)
@@ -65,17 +73,9 @@ class FactSelection(Fact):
     citations: list[PassageSelection] = Field(default_factory=list)
 
 
-class CoverNoteFindingSelection(BaseModel):
-    text: NonBlankText
-    citations: list[PassageSelection] = Field(min_length=1)
-
-
 class AssessmentSelection(AssessmentOutput):
     clauses: list[ClauseSelection]
     facts: list[FactSelection] = Field(default_factory=list)
-    cover_note_assessment: str = ''
-    cover_note_citations: list[PassageSelection] = Field(default_factory=list)
-    cover_note_findings: list[CoverNoteFindingSelection] = Field(default_factory=list)
 
 
 def attach_source_text(selection: AssessmentSelection, evidence: list[dict], aliases: dict[str, str],
@@ -94,15 +94,11 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
         return aliases.get(ref.upper(), ref)
 
     data = selection.model_dump(mode='json')
-    findings = data['cover_note_findings']
-    if findings:
-        data['cover_note_assessment'] = '\n\n'.join(finding['text'] for finding in findings)
-        data['cover_note_citations'] = [ref for finding in findings for ref in finding['citations']]
-    groups = [(finding, 'citations') for finding in findings]
-    groups.append((data, 'cover_note_citations'))
-    groups.extend((clause, 'citations') for clause in data['clauses'])
+    groups = [(clause, 'citations') for clause in data['clauses']]
     groups.extend((clause, 'rationale_citations') for clause in data['clauses'])
     for clause in data['clauses']:
+        if reason := clause['recommendation_reason']:
+            groups.append((reason, 'citations'))
         for finding in clause['cross_document_flags'] + clause['uncertainty']:
             groups.append((finding, 'citations'))
     groups.extend((fact, 'citations') for fact in data['facts'])
@@ -112,9 +108,6 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
         ids = [resolve(ref['evidence_id']) for ref in item[field]]
         if 'amendment_id' in item and field == 'citations':
             ids = [eid for eid in amendment_sources.get(item['amendment_id'], []) if passages.get(eid, '').strip()] + ids
-        if field == 'cover_note_citations' and data['cover_note_assessment'].strip():
-            ids.extend(passage['id'] for passage in evidence
-                       if passage['kind'] == 'context' and passage['source_id'] == 'cover_note')
         if 'policy_refs' in item and field == 'citations':
             ids.extend(policy_passages[ref] for ref in item['policy_refs'] if ref in policy_passages)
             for condition in item['conditions']:
@@ -131,6 +124,8 @@ def attach_source_text(selection: AssessmentSelection, evidence: list[dict], ali
         # evidence and escalation snapshots.
         citations = {ref['evidence_id']: ref for ref in clause['citations']}
         citations.update((ref['evidence_id'], ref) for ref in clause['rationale_citations'])
+        if reason := clause['recommendation_reason']:
+            citations.update((ref['evidence_id'], ref) for ref in reason['citations'])
         for finding in clause['cross_document_flags'] + clause['uncertainty']:
             citations.update((ref['evidence_id'], ref) for ref in finding['citations'])
         clause['citations'] = list(citations.values())
@@ -251,17 +246,9 @@ def plan_assessment_batches(settings: Settings, inputs: AssessmentInput) -> list
 def combine_assessments(inputs: AssessmentInput, outputs: list[AssessmentOutput]) -> tuple[AssessmentOutput, list[str]]:
     """Combine disjoint clause reviews and recheck their shared facts and policy."""
     clauses = {clause.amendment_id: clause for output in outputs for clause in output.clauses}
-    fact_values, facts, cover_citations = {}, {}, {}
-    notes, findings = [], {}
+    fact_values, facts = {}, {}
     errors = []
     for output in outputs:
-        if note := output.cover_note_assessment.strip():
-            notes.append(note)
-        for finding in output.cover_note_findings:
-            previous = findings.get(finding.text)
-            citations = {c.evidence_id: c for c in (previous.citations if previous else []) + finding.citations}
-            findings[finding.text] = finding.model_copy(update={'citations': list(citations.values())})
-        cover_citations.update((citation.evidence_id, citation) for citation in output.cover_note_citations)
         for fact in output.facts:
             fact_values.setdefault(fact.name, set()).add(fact.value)
             key = (fact.name, fact.value)
@@ -274,12 +261,6 @@ def combine_assessments(inputs: AssessmentInput, outputs: list[AssessmentOutput]
     combined = AssessmentOutput(
         clauses=[clauses[amendment.id] for amendment in inputs.amendments if amendment.id in clauses],
         facts=list(facts.values()),
-        cover_note_assessment='\n\n'.join(dict.fromkeys(notes)),
-        cover_note_citations=list(cover_citations.values()),
-        cover_note_findings=list(findings.values()) if all(
-            output.cover_note_findings or not output.cover_note_assessment.strip()
-            for output in outputs
-        ) else [],
     )
     errors.extend(validate_assessment(combined, inputs.model_dump(mode='json')))
     errors.extend(_attachment_coverage_errors(inputs, combined))
@@ -288,7 +269,6 @@ def combine_assessments(inputs: AssessmentInput, outputs: list[AssessmentOutput]
 
 def _attachment_coverage_errors(inputs: AssessmentInput, output: AssessmentOutput) -> list[str]:
     cited = {citation.evidence_id for clause in output.clauses for citation in clause.citations}
-    cited.update(citation.evidence_id for citation in output.cover_note_citations)
     missing = {eid for finding in inputs.attachment_findings for eid in finding.evidence_ids} - cited
     if missing:
         return ['Address the attachment findings and cite their supplied passages.']
@@ -344,6 +324,8 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
                      available_passages=len(context['evidence']))
         selection = AssessmentSelection.model_validate(body)
         for clause in selection.clauses:
+            if clause.recommendation is None:
+                clause.recommendation_reason = None
             # An ordinary acceptance by Commercial Counsel needs no escalation.
             if (clause.recommendation == 'accept'
                     and clause.classification in {'within_standard', 'within_fallback'}
@@ -351,14 +333,14 @@ def assess_matter(settings: Settings, inputs: AssessmentInput, *,
                 clause.approval_roles = []
         output, errors = attach_source_text(selection, evidence, aliases, context['amendments'])
         for clause in output.clauses:
+            if clause.recommendation and not clause.recommendation_reason:
+                errors.append(f'{clause.amendment_id}: provide one sentence explaining the recommendation, with citations.')
             if clause.recommendation == 'accept' and clause.fallback_id == 'G4':
                 supported_checks = {condition.prior_concession_check for condition in clause.conditions
                                     if condition.met is True and condition.evidence_ids}
                 if not {'same_group', 'in_force', 'same_or_narrower_scope'} <= supported_checks:
                     errors.append(f'{clause.amendment_id}: G4 acceptance needs three separately cited conditions '
                                   'with prior_concession_check set to same_group, in_force and same_or_narrower_scope.')
-        if inputs.matter.cover_note.strip() and not output.cover_note_findings:
-            errors.append('Return the cover-note assessment as findings, with a citation on each finding.')
         resolve_scoped_fallbacks(output, context, evidence)
         errors.extend(validate_assessment(output, {**context, 'evidence': evidence},
                                           source_evidence=context['evidence']))

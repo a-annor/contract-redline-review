@@ -124,10 +124,16 @@ export function RunList({
             onChange={setFilter}
             options={[
               { value: "all", label: "All statuses" },
-              ...matterStatuses.map((value) => ({
-                value,
-                label: humanize(value),
-              })),
+              ...matterStatuses
+                .filter(
+                  (value) =>
+                    value !== "returned" ||
+                    scopedRuns.some((run) => run.matter_status === "returned"),
+                )
+                .map((value) => ({
+                  value,
+                  label: humanize(value),
+                })),
             ]}
           />
         </div>

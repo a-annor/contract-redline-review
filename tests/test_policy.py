@@ -34,7 +34,7 @@ def scenario(policy_ref='PB-01', fallback_id='PB-01-B', tier=1, volume=500_000_0
         rationale='Source-linked policy condition test.', policy_refs=[policy_ref], fallback_id=fallback_id,
         citations=[Citation(evidence_id=selected['id'], quote=selected['text'].splitlines()[0]),
                    Citation(evidence_id='source-random', quote='Synthetic changed text.')])
-    return run, AssessmentOutput(clauses=[assessment], cover_note_assessment='No cover note in fixture')
+    return run, AssessmentOutput(clauses=[assessment])
 
 
 def test_catalog_uses_matrix_roles_without_accepting_header_as_role():
@@ -250,18 +250,13 @@ def test_uncited_pdf_paragraph_on_the_same_page_can_disqualify_a_commitment():
     assert any('authoritative volume' in error for error in errors)
 
 
-def test_supplied_cover_note_requires_assessment_and_its_own_citation():
+def test_supplied_cover_note_is_context_without_a_separate_required_output():
     run, output = scenario()
     run['matter']['cover_note'] = 'Only drafting clarifications.'
     run['evidence'].append({'id': 'merchant-note', 'source_id': 'cover_note',
                             'kind': 'context', 'text': run['matter']['cover_note']})
-    output.cover_note_assessment = '   '
-    assert any('Provide an assessment' in e for e in validate_assessment(output, run))
-    output.cover_note_assessment = 'The note understates the liability change.'
-    output.cover_note_citations = [output.clauses[0].citations[0]]
-    assert any('Cite the supplied merchant cover note' in e for e in validate_assessment(output, run))
-    output.cover_note_citations = [Citation(evidence_id='merchant-note', quote='Only drafting clarifications.')]
     assert validate_assessment(output, run) == []
+    assert set(output.model_dump()) == {'clauses', 'facts'}
 
 
 @pytest.mark.parametrize('field', ['actual_change', 'rationale'])

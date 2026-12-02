@@ -245,14 +245,11 @@ def process_run(settings: Settings, store, run_id: str):
                 store.event(run, 'system', 'assessment_invalidated', json.dumps({
                     'reason': 'Document extraction changed after retry.',
                     'clauses': run['clauses'], 'facts': run['facts'],
-                    'cover_note_assessment': run['cover_note_assessment'],
-                    'cover_note_citations': run['cover_note_citations'],
-                    'cover_note_findings': run.get('cover_note_findings', []),
                 }))
                 run['version'] += 1
                 run.pop('assessment_draft', None)
                 run.pop('assessment_progress', None)
-                run.update(clauses=[], facts=[], cover_note_assessment='', cover_note_citations=[], cover_note_findings=[],
+                run.update(clauses=[], facts=[],
                            validation_errors=[], reviewed=False, lifecycle='in_progress')
                 run['summary']['stale'] = True
                 for submission in run['escalations']:
@@ -274,9 +271,6 @@ def process_run(settings: Settings, store, run_id: str):
                 'original_assessment': c.model_dump(mode='json'), 'confirmed': False, 'version': run['version']}
                 for c in output.clauses]
             run['facts'] = [f.model_dump(mode='json') for f in output.facts]
-            run['cover_note_assessment'] = output.cover_note_assessment
-            run['cover_note_citations'] = [c.model_dump(mode='json') for c in output.cover_note_citations]
-            run['cover_note_findings'] = [f.model_dump(mode='json') for f in output.cover_note_findings]
             run.pop('assessment_draft', None)
             run['validation_errors'] = []
             store.save(run, preserve_views=True)

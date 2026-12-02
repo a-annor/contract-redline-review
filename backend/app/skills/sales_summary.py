@@ -45,6 +45,7 @@ def draft_sales_update(settings: Settings, inputs: SummaryInput, *, feedback: st
         'clauses': {'__all__': {'assessment': {
             'citations': {'__all__': {'quote'}},
             'rationale_citations': {'__all__': {'quote'}},
+            'recommendation_reason': True,
             'cross_document_flags': {'__all__': {'citations': {'__all__': {'quote'}}}},
             'uncertainty': {'__all__': {'citations': {'__all__': {'quote'}}}},
         }}},
