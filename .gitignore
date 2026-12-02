@@ -1,5 +1,6 @@
 /thinking/
 /AGENTS.md
+/DESIGN.md
 /.env
 /.env.*
 !/.env.example
