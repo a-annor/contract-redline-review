@@ -21,12 +21,6 @@ export function InconclusiveDecision({
   return (
     <section className="panel" aria-label="Your decision">
       <h3 className="review-actions-title">Your decision</h3>
-      {clause.confirmed && clause.assessment.recommendation && (
-        <p className="form-hint">
-          Counsel chose to{" "}
-          {humanize(clause.assessment.recommendation).toLowerCase()}.
-        </p>
-      )}
       <div className="button-row" role="group" aria-label="Decision">
         {(["counter", "escalate", "reject"] as const).map((action) => (
           <button

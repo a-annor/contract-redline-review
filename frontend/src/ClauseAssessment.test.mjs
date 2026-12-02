@@ -65,8 +65,11 @@ test("Velora shows why the AI was inconclusive and identifies the recorded human
   assert.match(pendingMarkup, /fee-based limb cannot be determined/);
   assert.match(reason ?? "", /inline-citation/);
   assert.doesNotMatch(pendingMarkup, /Draft recommendation|Escalate to<|exceeds the highest fallback floor/);
-  assert.doesNotMatch(pendingMarkup, /Counsel chose to/);
-  assert.match(renderDetail(clause), /Counsel chose to escalate\./);
+  const selectedEscalation = /aria-pressed="true"[^>]*>Escalate<\/button>/;
+  assert.doesNotMatch(pendingMarkup, selectedEscalation);
+  const recordedMarkup = renderDetail(clause);
+  assert.match(recordedMarkup, selectedEscalation);
+  assert.doesNotMatch(recordedMarkup, /Counsel chose to/);
   const pendingRun = {
     ...run, escalations: [], clauses: [pending], reviewed: false,
     progress: { confirmed: 0, total: 1 }, review_blockers: [],
