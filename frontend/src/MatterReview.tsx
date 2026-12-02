@@ -336,7 +336,7 @@ export function MatterReview({
             : run.status === "review_required"
               ? run.error.includes("could not be read in full")
                 ? "A required attachment could not be read in full. Check the original and retry."
-                : `${humanize(run.status)}. Your documents are saved.`
+                : "Verity couldn’t verify the review. Your documents are saved."
               : run.status === "needs_configuration"
                 ? `${processingProblem(run.error)} Your documents are saved.`
                 : "The review service couldn’t finish. Your documents are saved. Try again later."}{" "}
