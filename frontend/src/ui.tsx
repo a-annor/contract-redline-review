@@ -146,6 +146,14 @@ export function humanize(value: string | null | undefined): string {
     value.replaceAll("_", " ").replace(/^./, (s) => s.toUpperCase())
   );
 }
+
+const sentenceSegments = new Intl.Segmenter("en", { granularity: "sentence" });
+
+export function firstSentence(value: string): string {
+  const text = value.trim();
+  return sentenceSegments.segment(text).containing(0)?.segment.trim() ?? text;
+}
+
 export function Pill({
   value,
   children,

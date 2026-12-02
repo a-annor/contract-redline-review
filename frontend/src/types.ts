@@ -123,6 +123,11 @@ export interface Condition {
   description: string;
   met: boolean | null;
   evidence_ids: string[];
+  prior_concession_check?:
+    | "same_group"
+    | "in_force"
+    | "same_or_narrower_scope"
+    | null;
 }
 export interface CitedFinding {
   text: string;

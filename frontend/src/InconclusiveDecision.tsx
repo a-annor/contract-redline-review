@@ -21,10 +21,12 @@ export function InconclusiveDecision({
   return (
     <section className="panel" aria-label="Your decision">
       <h3 className="review-actions-title">Your decision</h3>
-      {clause.confirmed && <p className="form-hint">Decision recorded.</p>}
-      <p className="clause-text">
-        Record your assessment after checking the evidence and playbook.
-      </p>
+      {clause.confirmed && clause.assessment.recommendation && (
+        <p className="form-hint">
+          Counsel chose to{" "}
+          {humanize(clause.assessment.recommendation).toLowerCase()}.
+        </p>
+      )}
       <div className="button-row" role="group" aria-label="Decision">
         {(["counter", "escalate", "reject"] as const).map((action) => (
           <button

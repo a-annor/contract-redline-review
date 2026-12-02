@@ -482,11 +482,12 @@ export function MatterReview({
                       {item.amendment.clause_title ||
                         item.assessment.actual_change.slice(0, 80)}
                     </div>
-                    <Pill value={item.assessment.recommendation}>
-                      {!item.assessment.recommendation
-                        ? "Inconclusive"
-                        : undefined}
-                    </Pill>
+                    {!item.assessment.recommendation ||
+                    (item.inconclusive && !item.confirmed) ? (
+                      <Pill value="pending">Inconclusive</Pill>
+                    ) : (
+                      <Pill value={item.assessment.recommendation} />
+                    )}
                   </button>
                 ))}
               </aside>

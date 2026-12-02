@@ -1,7 +1,7 @@
 import type { Clause, RunDetail } from "./types";
-import { Icon, humanize, formatDate } from "./ui";
+import { Icon, Pill, firstSentence, humanize, formatDate } from "./ui";
 import { ClauseAssessment, hasClauseOverride } from "./ClauseAssessment";
-import { ClauseEvidence } from "./ClauseEvidence";
+import { ClauseEvidence, RecommendationReason } from "./ClauseEvidence";
 import { InconclusiveDecision } from "./InconclusiveDecision";
 import { ClauseWording } from "./ClauseWording";
 
@@ -33,6 +33,16 @@ export function ClauseDetail({
   const allRequiredDocumentsOpened =
     clause.required_evidence_ids.every(covered);
   const changed = hasClauseOverride(clause);
+  const uncertainty = (
+    clause.original_assessment?.uncertainty ?? result.uncertainty
+  ).find((finding) => finding !== "The AI assessment is inconclusive.");
+  const uncertaintyText = (
+    typeof uncertainty === "string" ? uncertainty : uncertainty?.text
+  )?.trim();
+  const shortUncertainty = firstSentence(
+    uncertaintyText ||
+      "The AI could not complete a recommendation from the available evidence.",
+  );
   return (
     <section className="clause-content" aria-label={`Clause ${a.clause_ref}`}>
       <div className="clause-head">
@@ -85,7 +95,7 @@ export function ClauseDetail({
           </ul>
         </div>
       )}
-      {changed && !isCounsel && (
+      {changed && !isCounsel && !clause.inconclusive && (
         <p className="source-note">
           {clause.original_assessment.recommendation !== result.recommendation
             ? `Commercial Counsel changed the recommendation from ${humanize(clause.original_assessment.recommendation)} to ${humanize(result.recommendation)}.`
@@ -95,11 +105,21 @@ export function ClauseDetail({
       {clause.inconclusive ? (
         <div className="panel assessment-card">
           <h3 className="card-heading">AI assessment</h3>
-          <span className="pill blue">Inconclusive</span>
-          <p className="clause-text">
-            We couldn’t reach a reliable recommendation for this change. Review
-            the source documents and record your decision.
-          </p>
+          <div className="assessment-row">
+            <span className="assessment-row-label">Recommendation</span>
+            <div className="assessment-row-value">
+              <Pill value="pending">Inconclusive</Pill>
+              <RecommendationReason
+                reason={{
+                  text: shortUncertainty,
+                  citations:
+                    typeof uncertainty === "string" ? [] : (uncertainty?.citations ?? []),
+                }}
+                run={run}
+                showEvidence={showEvidence}
+              />
+            </div>
+          </div>
         </div>
       ) : (
         <ClauseAssessment
@@ -137,6 +157,7 @@ export function ClauseDetail({
             <ClauseAssessment
               result={clause.original_assessment}
               heading={null}
+              showRecommendation={!clause.inconclusive}
               run={run}
               showEvidence={showEvidence}
             />
@@ -166,11 +187,14 @@ export function ClauseDetail({
                 ? "You have reviewed this assessment"
                 : "Your judgement"}
             </h3>
-            <p>
-              {isCounsel
-                ? "Confirm the evidence-led position or record a reasoned override."
-                : "Switch to Commercial Counsel to confirm or amend this assessment."}
-            </p>
+            {!isCounsel && (
+              <p>
+                Switch to Commercial Counsel to confirm or amend this assessment.
+              </p>
+            )}
+            {isCounsel && !clause.confirmed && !allRequiredDocumentsOpened && (
+              <p>Open the required documents to confirm this assessment.</p>
+            )}
           </div>
           <div className="button-row">
             <button

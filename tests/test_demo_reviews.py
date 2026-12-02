@@ -63,6 +63,12 @@ def test_supplied_demo_opens_without_model_calls_or_local_cache(tmp_path, monkey
                 assert isinstance(clause['inconclusive'], bool)
                 assert isinstance(clause['can_escalate_inconclusive'], bool)
                 assert set(clause['required_evidence_ids']) <= evidence.keys()
+                for assessment in (clause['assessment'], clause['original_assessment']):
+                    reason = assessment['recommendation_reason']
+                    assert 0 < len(reason['text']) <= 240 and len(reason['text'].splitlines()) == 1
+                    cited = {reference['evidence_id'] for reference in reason['citations']}
+                    assert 1 <= len(cited) <= 4
+                    assert cited <= {reference['evidence_id'] for reference in assessment['citations']}
             for citation in source_citations({
                 'clauses': run['clauses'], 'summary': run['summary'], 'facts': run['facts'],
             }):

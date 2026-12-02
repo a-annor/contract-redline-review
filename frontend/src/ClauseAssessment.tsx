@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import type { Assessment, Clause, Evidence, RunDetail } from "./types";
-import { InlineCitations } from "./ClauseEvidence";
+import { InlineCitations, RecommendationReason } from "./ClauseEvidence";
 import { citationLabel, policyPassage } from "./citations";
 import { Pill, roleNames } from "./ui";
 import { relatedClausePassage } from "./assessmentEvidence";
@@ -11,6 +11,9 @@ const clauseMentions = new RegExp(
   "gi",
 );
 const clauseNumbers = new RegExp(`(${clauseNumber})`, "gi");
+
+const normaliseWording = (wording: string) =>
+  wording.trim().replace(/\s+/g, " ");
 
 export function hasClauseOverride({
   assessment,
@@ -35,6 +38,7 @@ export function ClauseAssessment({
   heading,
   reasoningLabel = "Reasoning",
   recommendationLabel = "Recommendation",
+  showRecommendation = true,
   run,
   showEvidence,
 }: {
@@ -43,6 +47,7 @@ export function ClauseAssessment({
   heading?: string | null;
   reasoningLabel?: string;
   recommendationLabel?: string;
+  showRecommendation?: boolean;
   run: RunDetail;
   showEvidence: (id: string, quote?: string) => void;
 }) {
@@ -58,22 +63,43 @@ export function ClauseAssessment({
     /^Proposed wording:\s*/i,
     "",
   );
+  const counterText = normaliseWording(counterLanguage ?? "");
+  const clausePrefix = `${amendment?.clause_ref} `;
+  const unnumberedCounter = counterText.startsWith(clausePrefix)
+    ? counterText.slice(clausePrefix.length)
+    : counterText;
   const originalSource =
-    original && counterLanguage?.trim() === original
+    original && unnumberedCounter === normaliseWording(original)
       ? run.evidence.find(
           (source) =>
             amendment?.evidence_ids.includes(source.id) &&
             source.locator.endsWith(", original") &&
-            source.text.includes(original),
+            normaliseWording(source.text).includes(unnumberedCounter),
         )
       : undefined;
+  const policyRefs = result?.policy_refs ?? [];
+  const clauseRules = policyRefs.filter((rule) => /^PB-\d+$/.test(rule));
   const counterRule =
     result?.fallback_id?.match(/^PB-\d+/)?.[0] ??
     result?.fallback_id ??
-    (result?.policy_refs.length === 1 ? result.policy_refs[0] : undefined);
+    (policyRefs.length === 1 ? policyRefs[0] : undefined) ??
+    (clauseRules.length === 1 ? clauseRules[0] : undefined);
   const counterBasis =
     originalSource ??
     (counterRule ? policyPassage(sources, counterRule) : undefined);
+  const priorScope =
+    result?.fallback_id === "G4"
+      ? result.conditions.find(
+          (condition) => condition.prior_concession_check === "same_or_narrower_scope",
+        )
+      : undefined;
+  const priorWordingCitations = (priorScope?.evidence_ids ?? [])
+    .filter(
+      (id) =>
+        !amendment?.evidence_ids.includes(id) &&
+        run.evidence.some((source) => source.id === id && source.filename),
+    )
+    .map((evidence_id) => ({ evidence_id }));
   const sourceLink = (label: string, source?: Evidence, quote?: string) =>
     source ? (
       <>
@@ -130,22 +156,21 @@ export function ClauseAssessment({
       ) : (
         <>
           <p className="assessment-copy">{result.actual_change}</p>
-          <div className="assessment-row">
-            <span className="assessment-row-label">{recommendationLabel}</span>
-            <div className="assessment-row-value">
-              <Pill value={result.recommendation} />
-              {result.recommendation_reason && (
-                <p className="assessment-recommendation-reason">
-                  {result.recommendation_reason.text}
-                  <InlineCitations
+          {showRecommendation && (
+            <div className="assessment-row">
+              <span className="assessment-row-label">{recommendationLabel}</span>
+              <div className="assessment-row-value">
+                <Pill value={result.recommendation} />
+                {result.recommendation_reason && (
+                  <RecommendationReason
+                    reason={result.recommendation_reason}
                     run={run}
-                    citations={result.recommendation_reason.citations}
                     showEvidence={showEvidence}
                   />
-                </p>
-              )}
+                )}
+              </div>
             </div>
-          </div>
+          )}
           <div className="assessment-row">
             <span className="assessment-row-label">{reasoningLabel}</span>
             <p className="assessment-row-value clause-text">
@@ -210,7 +235,7 @@ export function ClauseAssessment({
               </div>
             </div>
           )}
-          {result.recommendation === "escalate" &&
+          {showRecommendation && result.recommendation === "escalate" &&
             result.approval_roles.length > 0 && (
               <div className="assessment-row">
                 <span className="assessment-row-label">Escalate to</span>
@@ -263,15 +288,21 @@ export function ClauseAssessment({
               </span>
               <div className="assessment-row-value">
                 <p className="clause-text">{counterLanguage}</p>
-                <small className="source-note">
-                  Draft for counsel review.{" "}
-                  {counterBasis &&
-                    sourceLink(
-                      originalSource ? "Original wording" : (counterRule ?? ""),
-                      counterBasis,
-                      originalSource ? original : counterRule,
-                    )}
-                </small>
+                {(counterBasis || priorWordingCitations.length > 0) && (
+                  <small className="source-note">
+                    {counterBasis &&
+                      sourceLink(
+                        originalSource ? "Original wording" : (counterRule ?? ""),
+                        counterBasis,
+                        originalSource ? original : counterRule,
+                      )}
+                    <InlineCitations
+                      run={run}
+                      citations={priorWordingCitations}
+                      showEvidence={showEvidence}
+                    />
+                  </small>
+                )}
               </div>
             </div>
           )}
