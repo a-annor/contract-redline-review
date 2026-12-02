@@ -136,7 +136,7 @@ const labels: Record<string, string> = {
   summarizing: "Preparing deal summary",
   needs_configuration: "Review unavailable",
   rate_limited: "Waiting to continue",
-  review_required: "Needs attention",
+  review_required: "AI review inconclusive",
   failed: "Failed",
 };
 export function humanize(value: string | null | undefined): string {

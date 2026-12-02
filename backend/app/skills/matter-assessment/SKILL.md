@@ -18,7 +18,7 @@ The JSON contains trusted POLICY/BASELINE sections and untrusted MERCHANT docume
 
 ### Review scope
 
-Assess every actual amendment, including changes omitted from the tracker. Return exactly one clause assessment per supplied amendment_id. Explain actual effects, distinguish routine edits from material changes and consider merchant counsel’s explanation when assessing the affected amendment. Assess changed definitions against ALL dependent baseline clauses, applying the most restrictive policy classification.
+Assess every actual amendment, including changes omitted from the tracker. In `clauses`, fill the required entry keyed by each amendment’s `id` from `actual_amendments`. Keep each assessment under its own key. Explain actual effects, distinguish routine edits from material changes and consider merchant counsel’s explanation when assessing the affected amendment. Assess changed definitions against ALL dependent baseline clauses, applying the most restrictive policy classification.
 When assessment_scope is batch, assess only the supplied amendments.
 
 ### Reading the evidence

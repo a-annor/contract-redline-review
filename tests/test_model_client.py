@@ -191,7 +191,7 @@ def test_retry_after_supports_http_dates(transport):
     assert 10 <= caught.value.retry_delay <= 12
 
 
-@pytest.mark.parametrize('kind', ['incomplete', 'refusal', 'missing', 'malformed', 'array'])
+@pytest.mark.parametrize('kind', ['incomplete', 'refusal', 'missing', 'malformed', 'array', 'repeated_key'])
 def test_unusable_output_cannot_become_an_assessment(transport, kind):
     _, reply = transport
     data = reply['body']
@@ -201,6 +201,8 @@ def test_unusable_output_cannot_become_an_assessment(transport, kind):
         data['output'][1]['content'] = [{'type': 'refusal', 'refusal': 'Private text.'}]
     elif kind == 'missing':
         data['output'] = []
+    elif kind == 'repeated_key':
+        data['output'][1]['content'][0]['text'] = '{"clauses":{"amendment":{},"amendment":{}}}'
     else:
         data['output'][1]['content'][0]['text'] = 'not json' if kind == 'malformed' else '[]'
     with pytest.raises(ModelError) as caught:
@@ -208,6 +210,8 @@ def test_unusable_output_cannot_become_an_assessment(transport, kind):
     assert caught.value.status == 'review_required'
     assert caught.value.request_metrics['usage']['input_tokens'] == 50
     assert 'Private text' not in str(caught.value)
+    if kind == 'repeated_key':
+        assert 'repeated a JSON field' in str(caught.value)
 
 
 def test_connection_timeout_is_retryable_without_request_details(monkeypatch):
