@@ -1,0 +1,83 @@
+.markdown-passage {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--leading-reading);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.markdown-passage > :first-child {
+  margin-top: 0;
+}
+.markdown-passage > :last-child {
+  margin-bottom: 0;
+}
+.markdown-passage h1,
+.markdown-passage h2,
+.markdown-passage h3,
+.markdown-passage h4 {
+  margin: 1.3em 0 0.6em;
+  line-height: var(--leading-heading);
+}
+.markdown-passage h1 {
+  font-size: var(--text-2xl);
+}
+.markdown-passage h2 {
+  font-size: var(--text-xl);
+}
+.markdown-passage h3 {
+  font-size: var(--text-md);
+}
+.markdown-passage p,
+.markdown-passage ul,
+.markdown-passage ol {
+  margin: 0.7em 0;
+}
+.markdown-passage ul,
+.markdown-passage ol {
+  padding-left: 1.7em;
+}
+.markdown-passage li {
+  margin: 0.3em 0;
+}
+.markdown-passage table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1em 0;
+}
+.markdown-passage th,
+.markdown-passage td {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  white-space: normal;
+  text-align: left;
+}
+.markdown-passage th {
+  background: var(--color-surface);
+  font-size: var(--text-body);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--color-text);
+}
+.markdown-passage blockquote {
+  margin: 1em 0;
+  padding: 0 1em;
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-text-secondary);
+}
+.markdown-passage code {
+  font-size: var(--text-xs);
+  padding: 2px 4px;
+  background: var(--color-surface);
+  border-radius: 3px;
+}
+.markdown-passage pre {
+  padding: 12px;
+  overflow-x: auto;
+  background: var(--color-surface);
+}
+.markdown-passage mark {
+  background: var(--color-highlight);
+  color: inherit;
+}

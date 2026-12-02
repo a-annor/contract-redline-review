@@ -1,82 +1,81 @@
-# Legal Technical Challenge: Dataset
+# Verity
 
-This pack contains everything referenced in the challenge brief. All companies, people, email addresses, terms and documents are **fictional**. The acquirer in this dataset is **Halden Payments**, a fictional payments company with three contracting entities:
+Intelligent contract review and negotiation support. Verity compares Word amendments with the negotiation playbook, cites supporting evidence and helps Commercial Counsel record a decision or request sign-off. The demo includes eight fictional matters.
 
-- Halden Payments UK Ltd
-- Halden Payments Europe B.V.
-- Halden Payments US, Inc.
+> **Tested on Apple Silicon macOS. Windows is untested.**
 
-Treat **4 November 2026** as "today" for any date reasoning (for example, whether an agreement is still in force).
+## Run locally
 
-## Contents
+Install **Git**, **Python 3.11** and **Node.js 24 LTS** with npm. Then run these commands in Terminal.
 
-```
-matters.json        8 negotiation matters (schema below)
-msa_standard.md     Halden Standard Terms v7.2, the unmodified baseline every markup is made against
-playbook.md         Negotiation positions for 15 clause areas, general rules G1–G9, approval matrix
-documents/          20 supporting files referenced by the matters
-README.md           This file
+```bash
+git clone https://github.com/a-annor/contract-redline-review.git
+cd contract-redline-review
+REDLINE_PYTHON=python3.11 ./scripts/setup.sh && ./scripts/start.sh
 ```
 
-## matters.json schema
+Already cloned? Run the last line from the project folder. `setup.sh` installs the Python and frontend requirements and creates `.env` if needed. `start.sh` launches Verity after setup succeeds.
 
-A JSON array. Each element is one matter:
+When startup finishes, open [http://127.0.0.1:5173](http://127.0.0.1:5173) in your browser. Keep Terminal open and press `Ctrl+C` when you’re done. For later sessions, run `./scripts/start.sh` on its own. [API docs](http://127.0.0.1:8000/docs).
 
-```jsonc
-{
-  "matter_id": "M-002",
-  "received_date": "2026-10-30",            // date the merchant's markup arrived
-  "merchant": {
-    "legal_name": "Velora Travel Group B.V.",
-    "group": "Velora Travel Group B.V.",      // ultimate parent / group; relevant to playbook rule G4
-    "segment": "Travel",
-    "mcc": "4722",                           // merchant category code
-    "mcc_description": "Travel agencies and tour operators",
-    "region": "EU",                          // UK | EU | US
-    "risk_tier": 2                           // 1 = lowest risk, 3 = highest
-  },
-  "deal": {
-    "halden_entity": "Halden Payments Europe B.V.",
-    "estimated_annual_volume_eur": 340000000, // Sales estimate; see the playbook's Volume rule
-    "estimated_annual_fees_eur": 910000,
-    "deal_stage": "Contract negotiation",
-    "target_signature_date": "2026-11-27",
-    "account_executive": "Tom Ellery",
-    "order_form_status": "Not yet issued",    // if an Order Form exists, it is in documents[]
-    "msa_version": "7.2"
-  },
-  "merchant_counsel": { "firm": "...", "name": "..." },
-  "cover_note": "...",                       // merchant counsel's own summary of their changes
-  "redlines": [
-    {
-      "redline_id": "M-002-R1",
-      "clause_ref": "1.5",                   // matches clause numbering in msa_standard.md
-      "clause_title": "Definitions",
-      "original_text": "...",                // clause text as in the Standard Terms
-      "proposed_text": "..."                 // clause text as the merchant proposes it
-    }
-  ],
-  "documents": [
-    {
-      "document_id": "D-002-01",
-      "filename": "documents/M-002_Velora_MSA_markup.docx",
-      "type": "docx",                        // docx | pdf | pdf_scanned | image
-      "description": "..."                   // Sales Ops' description at upload; may be incomplete
-    }
-  ]
-}
+### Open a saved review
+
+1. Sign in as **Commercial Counsel** and select a saved review on the **Matters** page. This uses no API key.
+2. Follow citations and inspect the assessments, history and deal summary.
+3. Sign out and select **General Counsel** to inspect the assigned escalation and Overview.
+
+The eight examples load automatically into a new local database. Restarts preserve changes. New runs, uploads and decisions stay in ignored var/.
+
+### Run a fresh AI review
+
+A fresh review needs an OpenAI API key, API billing and access to the configured models. Before your first fresh review, use this setup command from the project folder to download the document processing and retrieval models. You can use it at initial setup or rerun setup with it later.
+
+```bash
+REDLINE_PYTHON=python3.11 ./scripts/setup.sh --warm-models
 ```
 
-## Things to know about the data
+Open `.env` in a text editor and paste your key after `OPENAI_API_KEY=`. Start Verity as above if it is closed, then run the review in your browser.
 
-- **The `redlines` array was transcribed by hand.** Sales Ops copy each change from the merchant's markup into the tracker. Where a tracked-changes DOCX is provided, **the DOCX is the authoritative record of what the merchant changed**, and the tracker may not match it.
-- **Cover notes are written by the merchant's lawyers.** They are advocacy, not a neutral summary.
-- **Document types:**
-  - `docx`: a full copy of the Standard Terms with the merchant's changes as Word tracked changes (`w:ins` / `w:del`), attributed to the merchant's counsel.
-  - `pdf`: a text PDF with an extractable text layer.
-  - `pdf_scanned`: an image-only PDF with no text layer. You will need OCR or a vision model.
-  - `image`: a PNG screenshot of an email, chat message or web portal.
-- **Not every document is relevant.** Some are supplied for context and do not change the analysis. Some change it significantly.
-- One matter has no supporting documents.
-- **Amounts are in EUR.** Volume thresholds in the playbook are in EUR.
-- **Clause numbering** is identical across `msa_standard.md`, the `redlines` and the DOCX markups. Governing law in clause 20.1 is filled in per contracting entity, as shown in the table in `msa_standard.md`.
+1. Sign in as **Commercial Counsel**, select **New run**, and choose a merchant such as **Velora Travel Group B.V.**
+2. Upload the merchant’s tracked-changes Word document under **Markup**. For Velora, use [M-002_Velora_MSA_markup.docx](data/M-002_Velora_MSA_markup.docx). You can also add the provider terms PDF and the email screenshot for matter `M-002` from `data/` under **Supporting documents**.
+3. Select **Start review**. When the review is ready, inspect the assessments and citations, open the required documents and confirm each clause or record an override. Accept or edit the deal summary and save the review.
+
+Deal facts and the associated merchant cover note come from the selected registry record. The new-run UI requires one tracked-changes DOCX and accepts optional supporting PDFs, DOCX files, PNGs or JPEGs. One supplied matter has no Word markup and remains available as a saved review.
+
+### Model settings
+
+Verity calls the OpenAI Responses API directly. The large model, `gpt-6.2-sol`, handles assessments, attachment checks and source-support evaluation. The small model, `gpt-6.1-terra`, drafts deal summaries. Both use medium reasoning. Model names and reasoning settings are configurable in [.env.example](.env.example); evaluation reuses the large-model settings and needs no separate key.
+
+Fresh reviews send selected contract evidence and deal facts to OpenAI. Processing history records calls and token usage. The optional input budget in .env.example needs no change for the supplied matters.
+
+## Run tests
+
+```bash
+.venv/bin/python -m pytest tests evaluation -q
+node --test frontend/src/*.test.mjs
+npm --prefix frontend run build
+```
+
+The automated tests exercise extraction, citations, policy and review controls using fixtures and mocked model responses.
+
+## Run evaluation
+
+To generate fresh reviews and an evaluation workbook for all eight supplied matters:
+
+```bash
+.venv/bin/python evaluation/run.py
+```
+
+## Setup troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `Run ./scripts/setup.sh first.` | Run the first-launch command above from the same project folder. |
+| `python3.11` is not found | Install Python 3.11, or set `REDLINE_PYTHON` to its executable path when running setup. |
+| `npm` is not found | Install Node.js with npm, then open a new Terminal window. |
+| Port 8000 or 5173 is already in use | Stop the previous Verity terminal with Ctrl+C before restarting. |
+| A new review cannot reach the model | Check the local key, API billing and access to the configured models. Inspect Processing for the recorded failure; saved examples remain available. |
+
+## Further information
+
+[Architecture](docs/code-map.md) · [Workflow](docs/discovery/future-state.md) · [Design decisions](docs/decisions.md) · [Dataset](docs/dataset.md)

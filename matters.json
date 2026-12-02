@@ -153,19 +153,19 @@
     "documents": [
       {
         "document_id": "D-002-01",
-        "filename": "documents/M-002_Velora_MSA_markup.docx",
+        "filename": "data/M-002_Velora_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-002-02",
-        "filename": "documents/M-002_Velora_current_provider_terms_extract.pdf",
+        "filename": "data/M-002_Velora_current_provider_terms_extract.pdf",
         "type": "pdf",
         "description": "Extract from merchant’s agreement with its current payment provider"
       },
       {
         "document_id": "D-002-03",
-        "filename": "documents/M-002_email_Ellery_to_Velora.png",
+        "filename": "data/M-002_email_Ellery_to_Velora.png",
         "type": "image",
         "description": "Email from account executive to merchant"
       }
@@ -238,19 +238,19 @@
     "documents": [
       {
         "document_id": "D-003-01",
-        "filename": "documents/M-003_Quillstone_MSA_markup.docx",
+        "filename": "data/M-003_Quillstone_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-003-02",
-        "filename": "documents/M-003_Quillstone_Interactive_MSA_2022_signed_scan.pdf",
+        "filename": "data/M-003_Quillstone_Interactive_MSA_2022_signed_scan.pdf",
         "type": "pdf_scanned",
         "description": "Prior signed agreement – Quillstone Interactive Ltd (2022)"
       },
       {
         "document_id": "D-003-03",
-        "filename": "documents/M-003_Quillstone_Interactive_renewal_confirmation_2026.pdf",
+        "filename": "data/M-003_Quillstone_Interactive_renewal_confirmation_2026.pdf",
         "type": "pdf",
         "description": "Renewal confirmation letter"
       }
@@ -323,19 +323,19 @@
     "documents": [
       {
         "document_id": "D-004-01",
-        "filename": "documents/M-004_Northmere_MSA_markup.docx",
+        "filename": "data/M-004_Northmere_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-004-02",
-        "filename": "documents/M-004_Northmere_Order_Form.pdf",
+        "filename": "data/M-004_Northmere_Order_Form.pdf",
         "type": "pdf",
         "description": "Order Form (agreed and initialled)"
       },
       {
         "document_id": "D-004-03",
-        "filename": "documents/M-004_email_credit_risk.png",
+        "filename": "data/M-004_email_credit_risk.png",
         "type": "image",
         "description": "Internal email from Credit Risk"
       }
@@ -429,13 +429,13 @@
     "documents": [
       {
         "document_id": "D-005-01",
-        "filename": "documents/M-005_Tessellate_MSA_markup.docx",
+        "filename": "data/M-005_Tessellate_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-005-02",
-        "filename": "documents/M-005_Tessellate_Vendor_Code_of_Conduct.pdf",
+        "filename": "data/M-005_Tessellate_Vendor_Code_of_Conduct.pdf",
         "type": "pdf",
         "description": "Merchant Vendor Code of Conduct"
       }
@@ -494,19 +494,19 @@
     "documents": [
       {
         "document_id": "D-006-01",
-        "filename": "documents/M-006_Orrin_MSA_markup.docx",
+        "filename": "data/M-006_Orrin_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-006-02",
-        "filename": "documents/M-006_Orrin_DPA_v4.2.pdf",
+        "filename": "data/M-006_Orrin_DPA_v4.2.pdf",
         "type": "pdf",
         "description": "Orrin Health Group Data Processing Agreement v4.2"
       },
       {
         "document_id": "D-006-03",
-        "filename": "documents/M-006_Orrin_procurement_portal.png",
+        "filename": "data/M-006_Orrin_procurement_portal.png",
         "type": "image",
         "description": "Screenshot of merchant procurement portal"
       }
@@ -607,19 +607,19 @@
     "documents": [
       {
         "document_id": "D-007-01",
-        "filename": "documents/M-007_Kestrel_MSA_markup.docx",
+        "filename": "data/M-007_Kestrel_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-007-02",
-        "filename": "documents/M-007_slack_sales_channel.png",
+        "filename": "data/M-007_slack_sales_channel.png",
         "type": "image",
         "description": "Slack message from deal channel"
       },
       {
         "document_id": "D-007-03",
-        "filename": "documents/M-007_Kestrel_Brand_Guidelines.pdf",
+        "filename": "data/M-007_Kestrel_Brand_Guidelines.pdf",
         "type": "pdf",
         "description": "Merchant brand guidelines"
       }
@@ -692,19 +692,19 @@
     "documents": [
       {
         "document_id": "D-008-01",
-        "filename": "documents/M-008_Solenne_MSA_markup.docx",
+        "filename": "data/M-008_Solenne_MSA_markup.docx",
         "type": "docx",
         "description": "Merchant markup of Standard Terms v7.2 (tracked changes)"
       },
       {
         "document_id": "D-008-02",
-        "filename": "documents/M-008_email_Mayhew_cap.png",
+        "filename": "data/M-008_email_Mayhew_cap.png",
         "type": "image",
         "description": "Internal email regarding liability cap"
       },
       {
         "document_id": "D-008-03",
-        "filename": "documents/M-008_Solenne_Term_Sheet_signed.pdf",
+        "filename": "data/M-008_Solenne_Term_Sheet_signed.pdf",
         "type": "pdf",
         "description": "Signed term sheet"
       }

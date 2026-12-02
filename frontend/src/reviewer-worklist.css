@@ -1,0 +1,35 @@
+.stats.reviewer-decision-stats {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.reviewer-worklist .search input {
+  width: 260px;
+}
+.reviewer-clause-title {
+  display: block;
+  margin: 4px 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.reviewer-refresh-error {
+  margin-bottom: 16px;
+}
+.reviewer-refresh-error .error-banner {
+  margin-bottom: 4px;
+}
+.reviewer-worklist td:nth-child(4),
+.reviewer-worklist td:nth-child(5) {
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .stats.reviewer-decision-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 400px) {
+  .stats.reviewer-decision-stats {
+    grid-template-columns: 1fr;
+  }
+  .reviewer-worklist .search input {
+    width: 100%;
+  }
+}
