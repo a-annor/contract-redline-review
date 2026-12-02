@@ -9,7 +9,7 @@ Intelligent contract review and negotiation support. Verity compares Word amendm
 Install **Git**, **Python 3.11** and **Node.js 24 LTS** with npm. Then run these commands in Terminal.
 
 ```bash
-git clone --branch dev https://github.com/a-annor/contract-redline-review.git
+git clone https://github.com/a-annor/contract-redline-review.git
 cd contract-redline-review
 REDLINE_PYTHON=python3.11 ./scripts/setup.sh && ./scripts/start.sh
 ```
@@ -74,15 +74,10 @@ This uses the configured API key and replaces `var/evaluation/results.json` and 
 |---|---|
 | `Run ./scripts/setup.sh first.` | Run the first-launch command above from the same project folder. |
 | `python3.11` is not found | Install Python 3.11, or set `REDLINE_PYTHON` to its executable path when running setup. |
-| `npm` is not found | Install Node.js with npm and reopen Terminal so it can find both commands. |
-| Package or model download fails | Check internet access and available disk space, then rerun setup or model warm-up. Existing credentials are preserved. |
+| `npm` is not found | Install Node.js with npm, then open a new Terminal window. |
 | Port 8000 or 5173 is already in use | Stop the previous Verity terminal with Ctrl+C before restarting. |
 | A new review cannot reach the model | Check the local key, API billing and access to the configured models. Inspect Processing for the recorded failure; saved examples remain available. |
 
 ## Further information
 
 [Architecture](docs/code-map.md) · [Workflow](docs/discovery/future-state.md) · [Design decisions](docs/decisions.md) · [Dataset](docs/dataset.md)
-
-Verity uses simulated identities.
-
-An inconclusive assessment keeps its evidence available. Counsel can record Counter, Escalate or Reject with a mandatory comment after opening the required documents. Escalation requires an identified playbook route. If the AI review stops after extraction, **Review manually** opens this same flow; any previous AI draft is retained.
