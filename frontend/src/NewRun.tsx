@@ -201,6 +201,8 @@ export function UploadDocumentsPage({
     };
   }, []);
   const markupFile = markup;
+  const hasTracker = matter.redlines.length > 0;
+  const canStart = !busy && (markupFile !== null || hasTracker);
   const supportingBytes = (selection: File[]) =>
     selection.reduce((total, file) => total + file.size, 0);
   const chooseMarkup = (selection: File[]) => {
@@ -241,7 +243,7 @@ export function UploadDocumentsPage({
     }
   };
   const submit = async () => {
-    if (busy || !markup) return;
+    if (!canStart) return;
     setError("");
     try {
       await start();
@@ -262,12 +264,12 @@ export function UploadDocumentsPage({
       </div>
       {error && <ErrorBanner message={error} />}
       <section className="upload-section" aria-labelledby="markup">
-        <h2 id="markup">Markup</h2>
+        <h2 id="markup">Markup{hasTracker ? " (optional)" : ""}</h2>
         <>
           <DocumentDropzone
             label="Markup file"
             buttonLabel={markupFile ? "Replace file" : "Choose file"}
-            description="Required. One DOCX with tracked changes, up to 10 MB."
+            description="One DOCX with tracked changes, up to 10 MB."
             accept=".docx"
             busy={busy}
             onFiles={chooseMarkup}
@@ -296,17 +298,17 @@ export function UploadDocumentsPage({
         className="upload-section"
         aria-labelledby="supporting-documents"
       >
-        <h2 id="supporting-documents">Supporting documents</h2>
+        <h2 id="supporting-documents">Supporting documents (optional)</h2>
         <DocumentDropzone
           label="Supporting files"
           buttonLabel="Choose files"
-          description="Optional. PDF, DOCX, PNG or JPEG, up to 10 MB per file."
+          description="PDF, DOCX, PNG or JPEG, up to 10 MB per file."
           accept={acceptedFiles}
           multiple
           busy={busy}
           onFiles={addFiles}
         />
-        {files.length ? (
+        {files.length > 0 && (
           <ul className="input-files">
             {files.map((file, index) => (
               <li key={index}>
@@ -325,17 +327,13 @@ export function UploadDocumentsPage({
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="input-empty">
-            No supporting documents have been added.
-          </p>
         )}
       </section>
       <div className="new-run-actions">
         <button
           className="button primary"
           onClick={() => void submit()}
-          disabled={busy || !markup}
+          disabled={!canStart}
         >
           {busy ? (
             <span className="spinner" />

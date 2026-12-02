@@ -131,7 +131,7 @@ def create_app(settings: Settings | None = None):
                 for run in store.list() if include_archived or not run['archived']]
 
     def start_run(request: CreateRun, files: list[UploadFile] | None = None,
-                  markup: UploadFile | None = None):
+                  markup: UploadFile | None = None, *, replace_documents: bool = False):
         workflow.require_counsel(request.actor_id)
         matter = request.matter
         if matter is None:
@@ -145,22 +145,25 @@ def create_app(settings: Settings | None = None):
             raise HTTPException(422, 'current_date must be YYYY-MM-DD.') from None
         if not request.title.strip():
             raise HTTPException(422, 'Enter a run title.')
+        if replace_documents and markup is None and not matter.redlines:
+            raise HTTPException(422, 'Upload a tracked-changes Word file to start this review.')
         run_id = uuid4().hex
+        has_uploads = bool(files) or markup is not None
         if files is not None:
-            documents = save_uploads(uploads_root / run_id, files, markup=markup)
-            if markup is None:
-                matter.documents.extend(documents)
-            else:
-                # The selected intake record supplies deal facts and counsel's cover note.
-                # The uploaded markup replaces its transcribed redlines and attached files.
+            documents = save_uploads(uploads_root / run_id, files, markup=markup) if has_uploads else []
+            if replace_documents:
+                # The current markup supplies the amendments when it is uploaded.
                 matter = matter.model_copy(update={
-                    'documents': documents, 'redlines': [], 'other_context': '',
+                    'documents': documents, 'redlines': [] if markup is not None else matter.redlines,
+                    'other_context': '',
                 })
+            else:
+                matter.documents.extend(documents)
         try:
             run = store.create_run(request.title.strip(), matter.model_dump(mode='json'),
                                    request.actor_id, current_date, run_id=run_id)
         except Exception:
-            if files is not None:
+            if has_uploads:
                 try:
                     store.get(run_id)
                 except KeyError:
@@ -175,34 +178,35 @@ def create_app(settings: Settings | None = None):
     def start(request: CreateRun):
         return start_run(request)
 
-    async def start_with_uploads(request: Request, *, require_markup: bool):
-        form = await read_upload_form(request, require_markup=require_markup)
+    async def start_with_uploads(request: Request, *, replace_documents: bool):
+        form = await read_upload_form(request, allow_markup=replace_documents)
         try:
             fields = {'title', 'matter_id', 'actor_id'}
-            file_fields = {'files', 'markup'} if require_markup else {'files'}
+            file_fields = {'files', 'markup'} if replace_documents else {'files'}
             if set(form.keys()) - (fields | file_fields) or any(len(form.getlist(key)) != 1 for key in fields):
                 raise HTTPException(422, 'Check the run title and merchant, then try again.')
             markups = form.getlist('markup')
-            if require_markup and (len(markups) != 1 or not isinstance(markups[0], UploadFile)):
+            if len(markups) > 1 or (markups and not isinstance(markups[0], UploadFile)):
                 raise HTTPException(422, 'Choose one tracked-changes Word file for the current markup.')
             files = form.getlist('files')
-            if (not require_markup and not files) or not all(isinstance(file, UploadFile) for file in files):
+            if (not replace_documents and not files) or not all(isinstance(file, UploadFile) for file in files):
                 raise HTTPException(422, 'Choose supporting files and try again.')
             try:
                 parameters = CreateRun.model_validate({key: form[key] for key in fields})
             except ValidationError:
                 raise HTTPException(422, 'Check the run title and merchant, then try again.') from None
-            return await run_in_threadpool(start_run, parameters, files, markups[0] if require_markup else None)
+            return await run_in_threadpool(start_run, parameters, files, markups[0] if markups else None,
+                                           replace_documents=replace_documents)
         finally:
             await form.close()
 
     @app.post('/api/runs/with-documents', status_code=201)
     async def start_with_documents(request: Request):
-        return await start_with_uploads(request, require_markup=True)
+        return await start_with_uploads(request, replace_documents=True)
 
     @app.post('/api/runs/with-supporting-documents', status_code=201)
     async def start_with_supporting_documents(request: Request):
-        return await start_with_uploads(request, require_markup=False)
+        return await start_with_uploads(request, replace_documents=False)
 
     @app.get('/api/runs/{run_id}')
     def run_detail(run_id: str):
